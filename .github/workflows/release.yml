@@ -62,7 +62,9 @@ jobs:
             environment: production-macos
     env:
       DRY_RUN: ${{ inputs.dry_run || 'false' }}
-      DEVELOPER_DIR: /Applications/Xcode-27.1.app/Contents/Developer
+      # 27.2, not 27.1: 27.1's MacOSX27.0.sdk lacks SwiftUI axisBehavior for Mac Catalyst,
+      # which expo-dev-launcher 58.0.20 calls, so the Mac archive fails to compile.
+      DEVELOPER_DIR: /Applications/Xcode-27.2.app/Contents/Developer
       # utils/version.ts shows the plain store version only for a production profile.
       EXPO_PUBLIC_BUILD_PROFILE: ${{ matrix.profile }}
       EXPO_TV: ${{ matrix.target == 'tvos' && '1' || '0' }}
