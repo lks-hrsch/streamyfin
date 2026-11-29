@@ -382,6 +382,52 @@ describe("precedence", () => {
   });
 });
 
+describe("a picked track keeps its variant on the next episode", () => {
+  // The reported case: German defaults, English audio and English SDH picked in
+  // one episode. Episode 2 muxes its tracks in another order, with a forced
+  // English and an English commentary listed ahead of the tracks that were picked.
+  const german = settingsWith({
+    defaultAudioLanguage: lang("deu"),
+    defaultSubtitleLanguage: lang("deu"),
+  });
+  const srt = { Codec: "subrip" };
+  const sdh = { ...srt, IsHearingImpaired: true };
+  const ep1 = [
+    audio(1, "ger", { Codec: "ac3", IsDefault: true }),
+    audio(2, "eng", { Codec: "eac3" }),
+    sub(3, "ger", srt),
+    sub(4, "eng", srt),
+    sub(5, "eng", sdh),
+  ];
+  const commentary = audio(1, "eng", { Codec: "ac3" });
+  const germanAudio = audio(2, "ger", { Codec: "ac3", IsDefault: true });
+  const englishAudio = audio(3, "eng", { Codec: "eac3" });
+  const forcedEnglish = sub(4, "eng", { ...srt, IsForced: true });
+  const germanSubtitle = sub(5, "ger", srt);
+  const plainEnglish = sub(6, "eng", srt);
+  const sdhEnglish = sub(7, "eng", sdh);
+  const ep2 = [
+    commentary,
+    germanAudio,
+    englishAudio,
+    forcedEnglish,
+    germanSubtitle,
+    plainEnglish,
+    sdhEnglish,
+  ];
+  const next = (streams: MediaStream[]) =>
+    episode(source(streams, { audio: 2, subtitle: 5 }));
+
+  test("the next episode of a playing session keeps English audio and English SDH", () => {
+    const result = getDefaultPlaySettings(next(ep2), german, {
+      indexes: { audioIndex: 2, subtitleIndex: 5 },
+      source: source(ep1),
+    });
+
+    expect(result).toMatchObject({ audioIndex: 3, subtitleIndex: 7 });
+  });
+});
+
 describe("picks made on another version of the item", () => {
   const version = (id: string, streams: MediaStream[]) => ({
     ...source(streams),

@@ -149,10 +149,10 @@ class SubtitleStreamRanker extends StreamRankerStrategy {
    *
    * - When the previous track has a language: a language match is weighted high
    *   (+3) so it clears the threshold even when codec / title / position differ,
-   *   and mode (forced / hearing-impaired) acts as a tiebreaker among
-   *   same-language tracks. Different-language candidates get no language or mode
-   *   points, so they can never be selected on mode alone (no cross-language
-   *   hijack).
+   *   and mode (forced +6 / hearing-impaired +3) tells same-language tracks
+   *   apart, ahead of codec and position (+1 each). Different-language
+   *   candidates get no language or mode points, so they can never be selected
+   *   on mode alone (no cross-language hijack).
    * - When the previous track has NO usable language (common for SRT/SUBRIP):
    *   language can't help, so mode (forced / hearing-impaired) + codec + relative
    *   position become the identity signal. Without this, unlabeled subtitles
@@ -195,11 +195,23 @@ class SubtitleStreamRanker extends StreamRankerStrategy {
     // Either the language matched, or the previous track had no language (so mode
     // is the primary identity). Normalize the flags to booleans since
     // IsForced / IsHearingImpaired may be undefined.
+    //
+    // Between same-language tracks the mode must outweigh the points for codec
+    // and position (2 together), or a plain track at the picked one's position
+    // ties an SDH track listed elsewhere and the first listed wins: an English
+    // SDH pick came back as plain English. Forced outweighs hearing impaired
+    // and those points together (5), since a forced track (foreign dialogue
+    // only) is a worse stand-in for a full one than a missing SDH flag is.
+    // An equal display title (+2) comes on top of codec and position (4 in
+    // all), so it can still outvote the hearing impaired flag: where the title
+    // names the variant, the title decides.
+    const forcedPoints = languageMatches ? 6 : 2;
+    const hearingImpairedPoints = languageMatches ? 3 : 1;
     if (!!prevStream.IsForced === !!stream.IsForced) {
-      score += 2;
+      score += forcedPoints;
     }
     if (!!prevStream.IsHearingImpaired === !!stream.IsHearingImpaired) {
-      score += 1;
+      score += hearingImpairedPoints;
     }
 
     return score;
