@@ -169,6 +169,9 @@ class PlayerViewModel : PlayerEngine.Delegate {
     var isHoldSpeedActive by mutableStateOf(false)
     var isPipActive by mutableStateOf(false)
     var errorMessage by mutableStateOf<String?>(null)
+    // Whether the error ended playback (a failed load, an engine that died) and not one command a
+    // remote engine refused while the receiver plays on: only then does the phone chrome say so.
+    var errorEndsPlayback by mutableStateOf(false)
     var isZoomedToFill by mutableStateOf(false)
     var subtitleScale by mutableDoubleStateOf(1.0)
         private set
@@ -477,6 +480,7 @@ class PlayerViewModel : PlayerEngine.Delegate {
         showSubtitleSearch = false
         downloadingResultId = null
         errorMessage = null
+        errorEndsPlayback = false
         seekFeedbackVisible = false
         showExitConfirmation = false
         tvMenuRoute = emptyList()
@@ -1009,6 +1013,10 @@ class PlayerViewModel : PlayerEngine.Delegate {
         onDismissRequested?.invoke("closeButton")
     }
 
+    /** The error overlay's Close. */
+    fun dismissError() {
+        onDismissRequested?.invoke("error")
+    }
 
     // MARK: - Sleep Timer
     fun setSleepTimer(minutes: Int) {
@@ -1436,6 +1444,17 @@ class PlayerViewModel : PlayerEngine.Delegate {
         if (isTearingDown) return
         errorMessage = message
         emit?.invoke("onError", mapOf("error" to message))
+    }
+
+    override fun onFatalError(message: String) {
+        if (isTearingDown) return
+        // Autoplay leaves pause=false on a load that never opened. Like the iOS chrome, stop
+        // reading as playing, or the screen stays on and the media session plays under the card.
+        errorEndsPlayback = true
+        isPlaying = false
+        autoHideJob?.cancel()
+        onPlaybackStateSync?.invoke()
+        onError(message)
     }
 
     override fun onVideoDimensionsChanged(width: Int, height: Int) {

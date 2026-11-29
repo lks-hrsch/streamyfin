@@ -277,6 +277,12 @@ fun PlayerScreen(
             StillWatchingOverlay(viewModel = viewModel)
         }
 
+        // Layer 11b: Playback error, over everything but the sheets. Only for an error that ended
+        // playback: a command a remote engine refused leaves the receiver playing.
+        if (viewModel.errorEndsPlayback) {
+            PlayerErrorOverlay(viewModel = viewModel)
+        }
+
         // Layer 12: Sheets (Episode List & Subtitle Search)
         if (viewModel.showEpisodeList) {
             EpisodeListSheet(
