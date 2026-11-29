@@ -8,7 +8,12 @@ import type { MediaInfo, MediaType } from "@/utils/seerr/types";
 /** What a Seerr card knows of its title: enough to tell where it is. */
 export interface SeerrTitleRef {
   mediaType?: MediaType | string;
-  mediaInfo?: Partial<Pick<MediaInfo, "jellyfinMediaId" | "status">>;
+  mediaInfo?: Partial<
+    Pick<
+      MediaInfo,
+      "jellyfinMediaId" | "status" | "jellyfinMediaId4k" | "status4k"
+    >
+  >;
 }
 
 /**

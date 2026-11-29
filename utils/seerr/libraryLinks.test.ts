@@ -164,4 +164,57 @@ describe("libraryItemOf", () => {
     expect(libraryItemOf({ mediaType: MediaType.MOVIE })).toBe(undefined);
     expect(libraryItemOf(undefined)).toBe(undefined);
   });
+
+  // A server with a 4K library: Seerr keeps the 4K copy's status and item
+  // apart from the other one's, and a title the library holds only in 4K is
+  // still in the library.
+  test("is the 4K item of a title the library holds only in 4K", () => {
+    expect(
+      libraryItemOf({
+        mediaType: MediaType.MOVIE,
+        mediaInfo: {
+          status: MediaStatus.UNKNOWN,
+          status4k: MediaStatus.AVAILABLE,
+          jellyfinMediaId4k: "jf-4k",
+        },
+      }),
+    ).toEqual({ Id: "jf-4k", Type: "Movie" });
+    expect(
+      libraryItemOf({
+        mediaType: MediaType.TV,
+        mediaInfo: {
+          status: MediaStatus.PROCESSING,
+          jellyfinMediaId: "jf-gone",
+          status4k: MediaStatus.PARTIALLY_AVAILABLE,
+          jellyfinMediaId4k: "jf-4k",
+        },
+      }),
+    ).toEqual({ Id: "jf-4k", Type: "Series" });
+  });
+
+  test("prefers the other copy when the library holds both", () => {
+    expect(
+      libraryItemOf({
+        mediaType: MediaType.MOVIE,
+        mediaInfo: {
+          status: MediaStatus.AVAILABLE,
+          jellyfinMediaId: "jf-hd",
+          status4k: MediaStatus.AVAILABLE,
+          jellyfinMediaId4k: "jf-4k",
+        },
+      }),
+    ).toEqual({ Id: "jf-hd", Type: "Movie" });
+  });
+
+  test("is none for a 4K copy that is only on its way", () => {
+    expect(
+      libraryItemOf({
+        mediaType: MediaType.MOVIE,
+        mediaInfo: {
+          status4k: MediaStatus.PROCESSING,
+          jellyfinMediaId4k: "jf-4k-gone",
+        },
+      }),
+    ).toBe(undefined);
+  });
 });

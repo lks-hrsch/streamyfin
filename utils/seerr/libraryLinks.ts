@@ -62,6 +62,11 @@ export const missingCollectionParts = (
   );
 };
 
+/** Whether Seerr reports a copy of a title in the library, in full or in part. */
+const inLibrary = (status: MediaStatus | undefined) =>
+  status === MediaStatus.AVAILABLE ||
+  status === MediaStatus.PARTIALLY_AVAILABLE;
+
 /**
  * The Jellyfin item a Seerr title is, when Seerr has found it in the library:
  * a card for it opens that item's page, where it plays, as a library card
@@ -70,26 +75,29 @@ export const missingCollectionParts = (
  * Only while Seerr reports it there, in full or in part. Seerr keeps a deleted
  * title's id while the title is fetched again, and that id names an item
  * Jellyfin no longer has. A later request leaves an available title's status
- * as it is, so a series with a season on its way still opens.
+ * as it is, so a series with a season on its way still opens. Seerr keeps a
+ * 4K copy apart, with its own status and item: a title the library holds only
+ * in 4K is the 4K item.
  */
 export const libraryItemOf = (
   title:
     | {
         mediaType?: MediaType | string;
-        mediaInfo?: Partial<Pick<MediaInfo, "jellyfinMediaId" | "status">>;
+        mediaInfo?: Partial<
+          Pick<
+            MediaInfo,
+            "jellyfinMediaId" | "status" | "jellyfinMediaId4k" | "status4k"
+          >
+        >;
       }
     | null
     | undefined,
 ): Pick<BaseItemDto, "Id" | "Type"> | undefined => {
-  const id = title?.mediaInfo?.jellyfinMediaId;
-  const status = title?.mediaInfo?.status;
-  if (
-    !id ||
-    (status !== MediaStatus.AVAILABLE &&
-      status !== MediaStatus.PARTIALLY_AVAILABLE)
-  ) {
-    return undefined;
-  }
+  const media = title?.mediaInfo;
+  const id =
+    (inLibrary(media?.status) && media?.jellyfinMediaId) ||
+    (inLibrary(media?.status4k) && media?.jellyfinMediaId4k);
+  if (!id) return undefined;
   if (title?.mediaType === MediaType.MOVIE) return { Id: id, Type: "Movie" };
   if (title?.mediaType === MediaType.TV) return { Id: id, Type: "Series" };
   return undefined;
