@@ -18,6 +18,7 @@ import { Image } from "@/components/common/ServerImage";
 import { DownloadItems } from "@/components/DownloadItem";
 import { ParallaxScrollView } from "@/components/ParallaxPage";
 import { SimilarItems } from "@/components/SimilarItems";
+import { LibraryIssueButton } from "@/components/seerr/LibraryIssueButton";
 import { SeerrMissingSeasons } from "@/components/seerr/SeerrMissingSeasons";
 import { NextUp } from "@/components/series/NextUp";
 import {
@@ -26,7 +27,6 @@ import {
 } from "@/components/series/SeasonPicker";
 import { SeriesCast } from "@/components/series/SeriesCast";
 import { SeriesHeader } from "@/components/series/SeriesHeader";
-import { SeriesPlayRow } from "@/components/series/SeriesPlayRow";
 import { TVSeriesPage } from "@/components/series/TVSeriesPage";
 import { useSeriesQueries } from "@/components/series/useSeriesQueries";
 import { SyncPlayButton } from "@/components/syncplay/SyncPlayButton";
@@ -257,9 +257,13 @@ const page: React.FC = () => {
       >
         <View className='flex flex-col pt-4'>
           <SeriesHeader item={item} />
-          {/* Plays the episode the series is at, as the TV's Play does:
-              no detour through Next up or an episode's page. */}
-          <SeriesPlayRow item={item} episodes={allEpisodes} />
+          {/* The issue report for the series as a whole, as on Seerr's page,
+              which a library title no longer opens on. Nothing offline or
+              without Seerr. */}
+          <LibraryIssueButton
+            item={item}
+            style={{ marginLeft: 16, marginBottom: 16 }}
+          />
           {!isOffline && (
             <View className='mb-4'>
               <NextUp seriesId={seriesId} />

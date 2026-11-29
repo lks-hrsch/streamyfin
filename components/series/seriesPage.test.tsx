@@ -1,8 +1,8 @@
 // Spec for the phone series page,
 // app/(auth)/(tabs)/(home,libraries,search,more,tv-favorites,tv-watchlists)/series/[id].tsx.
 // It lives here rather than next to the page because Expo Router turns every
-// file under app/ into a route. Only the cast row is under test: the rest of
-// the page is stubbed.
+// file under app/ into a route. Only the cast row and the issue report's
+// place are under test: the rest of the page is stubbed.
 import type {
   BaseItemDto,
   BaseItemPerson,
@@ -62,9 +62,13 @@ jest.mock("@/components/series/SeriesHeader", () => ({
   },
 }));
 jest.mock("@/components/series/NextUp", () => ({ NextUp: () => null }));
-// Play and its issue report have their own spec (SeriesPlayRow.test.tsx).
-jest.mock("@/components/series/SeriesPlayRow", () => ({
-  SeriesPlayRow: () => null,
+// Whether Seerr takes an issue has its own spec (useLibraryIssue.test.tsx):
+// here the button names the item it reports on.
+jest.mock("@/components/seerr/LibraryIssueButton", () => ({
+  LibraryIssueButton: ({ item }: { item: { Id: string } }) => {
+    const { Text } = jest.requireActual("react-native");
+    return <Text>{`report issue: ${item.Id}`}</Text>;
+  },
 }));
 // The page's missing seasons from Seerr (#20) load Seerr's client and request
 // sheet, whose imports reach the bottom sheet's native worklets. Without a
@@ -238,5 +242,22 @@ describe("series page cast", () => {
       pathname: "/persons/[personId]",
       params: { personId: "peters" },
     });
+  });
+});
+
+describe("series page issue report", () => {
+  beforeEach(() => {
+    mockApi = null;
+    mockUser = { Id: "user-1" };
+  });
+
+  // Seerr's page offered it, and a Seerr card now opens a library series on
+  // this page instead.
+  test("reports an issue for the series as a whole", async () => {
+    serverRunning("12.2.0");
+
+    await renderPage();
+
+    expect(await screen.findByText("report issue: series-1")).toBeTruthy();
   });
 });

@@ -46,8 +46,7 @@ import {
 } from "@/constants/TVDetailLayout";
 import { useScaledTVTypography } from "@/constants/TVTypography";
 import useRouter from "@/hooks/useAppRouter";
-import { usePlayEpisodeNow } from "@/hooks/useSeriesPlayback";
-import { playableQueueItems, useShuffleQueue } from "@/hooks/useShuffleQueue";
+import { useShuffleQueue } from "@/hooks/useShuffleQueue";
 import { useTVItemActionModal } from "@/hooks/useTVItemActionModal";
 import { useTVOptionModal } from "@/hooks/useTVOptionModal";
 import { useTVSeerrMissingSeasons } from "@/hooks/useTVSeerrMissingSeasons";
@@ -260,11 +259,8 @@ export const TVSeriesPage: React.FC<TVSeriesPageProps> = ({
   const episodeRow = episodeRowState(seasonsQuery, episodesQuery);
 
   // Find next unwatched episode
-  // Among the episodes there is something to play of, as the phone's Play
-  // (useSeriesPlayback): Play starts it now, and a placeholder of a missing
-  // episode would open the player on a 400.
   const nextUnwatchedEpisode = useMemo(
-    () => getSeriesPlaybackTarget(playableQueueItems(allEpisodes)),
+    () => getSeriesPlaybackTarget(allEpisodes),
     [allEpisodes],
   );
 
@@ -292,12 +288,13 @@ export const TVSeriesPage: React.FC<TVSeriesPageProps> = ({
     [from, router],
   );
 
-  // Play starts the episode it names, as the phone's does: the episode's
-  // page, with its own Play, was a second press away from it.
-  const playEpisodeNow = usePlayEpisodeNow();
+  // Handle play next episode
   const handlePlayNextEpisode = useCallback(() => {
-    if (nextUnwatchedEpisode) playEpisodeNow(nextUnwatchedEpisode);
-  }, [nextUnwatchedEpisode, playEpisodeNow]);
+    if (nextUnwatchedEpisode) {
+      const navigation = getItemNavigation(nextUnwatchedEpisode, from);
+      router.push(navigation as any);
+    }
+  }, [nextUnwatchedEpisode, from, router]);
 
   // Handle shuffle: let the user pick the pool (current season vs the whole
   // series) via an option sheet, then build a randomized queue and start
