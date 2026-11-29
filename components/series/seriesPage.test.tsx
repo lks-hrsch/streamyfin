@@ -62,6 +62,16 @@ jest.mock("@/components/series/SeriesHeader", () => ({
   },
 }));
 jest.mock("@/components/series/NextUp", () => ({ NextUp: () => null }));
+// Play has its own spec (SeriesPlayRow.test.tsx). Here it names the episodes
+// the page handed it, or that it has none yet.
+jest.mock("@/components/series/SeriesPlayRow", () => ({
+  SeriesPlayRow: ({ episodes }: { episodes?: { Id: string }[] }) => {
+    const { Text } = jest.requireActual("react-native");
+    return (
+      <Text>{`play ${episodes?.map((episode) => episode.Id).join(",") ?? "pending"}`}</Text>
+    );
+  },
+}));
 // The page's missing seasons from Seerr (#20) load Seerr's client and request
 // sheet, whose imports reach the bottom sheet's native worklets. Without a
 // Seerr the row draws nothing, which is all this spec needs of it.
@@ -158,7 +168,7 @@ const SERIES: BaseItemDto = {
   People: SERIES_PEOPLE,
 };
 
-const serverRunning = (version: string) => {
+const serverRunning = (version: string, episodes: BaseItemDto[] = []) => {
   const api = makeApi();
   api.mock.onGet(`${SERVER}/System/Info/Public`).reply(200, {
     Version: version,
@@ -167,7 +177,7 @@ const serverRunning = (version: string) => {
   api.mock.onGet(/\/Items\/series-1(\?|$)/).reply(200, SERIES);
   api.mock
     .onGet(/\/Shows\/series-1\/Episodes(\?|$)/)
-    .reply(200, { Items: [], TotalRecordCount: 0 });
+    .reply(200, { Items: episodes, TotalRecordCount: episodes.length });
   api.mock.onGet(/\/Persons(\?|$)/).reply(200, {
     Items: EPISODE_ACTORS,
     TotalRecordCount: EPISODE_ACTORS.length,
@@ -234,5 +244,25 @@ describe("series page cast", () => {
       pathname: "/persons/[personId]",
       params: { personId: "peters" },
     });
+  });
+});
+
+describe("series page Play", () => {
+  beforeEach(() => {
+    mockApi = null;
+    mockUser = { Id: "user-1" };
+  });
+
+  // The phone's series page had no Play: the next episode was a card in Next
+  // up, and its own page another press away.
+  test("offers Play for the series' episodes, in playback order", async () => {
+    serverRunning("12.2.0", [
+      { Id: "s1e2", Type: "Episode", ParentIndexNumber: 1, IndexNumber: 2 },
+      { Id: "s1e1", Type: "Episode", ParentIndexNumber: 1, IndexNumber: 1 },
+    ]);
+
+    await renderPage();
+
+    expect(await screen.findByText("play s1e1,s1e2")).toBeTruthy();
   });
 });

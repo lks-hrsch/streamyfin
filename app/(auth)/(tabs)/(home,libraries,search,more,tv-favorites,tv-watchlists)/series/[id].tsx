@@ -26,6 +26,7 @@ import {
 } from "@/components/series/SeasonPicker";
 import { SeriesCast } from "@/components/series/SeriesCast";
 import { SeriesHeader } from "@/components/series/SeriesHeader";
+import { SeriesPlayRow } from "@/components/series/SeriesPlayRow";
 import { TVSeriesPage } from "@/components/series/TVSeriesPage";
 import { useSeriesQueries } from "@/components/series/useSeriesQueries";
 import { SyncPlayButton } from "@/components/syncplay/SyncPlayButton";
@@ -256,6 +257,10 @@ const page: React.FC = () => {
       >
         <View className='flex flex-col pt-4'>
           <SeriesHeader item={item} />
+          {/* The episode the series is at, played from here: Next up's
+              card only opened its page. Covered by
+              components/series/SeriesPlayRow.test.tsx. */}
+          <SeriesPlayRow item={item} episodes={allEpisodes} />
           {!isOffline && (
             <View className='mb-4'>
               <NextUp seriesId={seriesId} />
