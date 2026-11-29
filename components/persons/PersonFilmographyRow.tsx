@@ -7,13 +7,13 @@ import { View } from "react-native";
 import { buildItemCards, type CardData } from "@/components/cards/CardData";
 import { CardRow } from "@/components/cards/CardRow";
 import { Text } from "@/components/common/Text";
-import { getItemNavigation } from "@/components/common/TouchableItemRouter";
 import SeerrStatusIcon from "@/components/seerr/SeerrStatusIcon";
 import { Colors } from "@/constants/Colors";
 import useRouter from "@/hooks/useAppRouter";
 import { useOpenSeerrTitle } from "@/hooks/useOpenSeerrTitle";
 import { useSeerr } from "@/hooks/useSeerr";
 import { apiAtom } from "@/providers/JellyfinProvider";
+import { getItemNavigation } from "@/utils/itemNavigation";
 import { type FilmographyEntry, roleText } from "@/utils/seerr/personProfile";
 import { canRequest } from "@/utils/seerr/requests";
 

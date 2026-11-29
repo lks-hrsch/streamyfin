@@ -13,11 +13,6 @@ jest.mock(
   "@/hooks/useAppRouter",
   () => jest.requireActual("@/test-utils/stubModules").appRouterModule,
 );
-// The route resolver is real; the pressable around it, with its action sheet,
-// is not under test.
-jest.mock("@/hooks/useItemActionSheet", () => ({
-  useItemActionSheet: () => () => {},
-}));
 jest.mock("expo-router", () => ({
   ...jest.requireActual("expo-router"),
   useSegments: () => ["(auth)", "(tabs)", "(search)"],
