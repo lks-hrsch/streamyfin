@@ -337,7 +337,7 @@ extension MpvPlayerView: PlayerEngineDelegate {
 
 	func engine(_ engine: TransportEngine, didDetectHDRMode mode: HDRMode, fps: Double) {
 		#if os(tvOS)
-		setDisplayCriteria(for: mode, fps: Float(fps))
+		setDisplayCriteria(for: mode, fps: fps > 0 ? Float(fps) : DisplayCriteriaPolicy.defaultRefreshRate)
 		#endif
 	}
 

@@ -72,6 +72,7 @@ protocol PlayerEngineDelegate: AnyObject {
 	func engine(_ engine: TransportEngine, didBecomeTracksReady ready: Bool)
 	func engine(_ engine: TransportEngine, didChangePictureInPicture isActive: Bool)
 	func engine(_ engine: TransportEngine, didFailWithError message: String)
+	/// `fps` is 0 when the frame rate is not known.
 	func engine(_ engine: TransportEngine, didDetectHDRMode mode: HDRMode, fps: Double)
 	func engineDidReachEnd(_ engine: TransportEngine)
 	/// Seeks the engine receives from the system — lock screen, Control

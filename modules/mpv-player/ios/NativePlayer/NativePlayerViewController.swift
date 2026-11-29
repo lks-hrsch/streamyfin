@@ -252,7 +252,8 @@ final class NativePlayerViewController: UIViewController {
 		// HDR: the old TV player requests matching display criteria from the
 		// window's AVDisplayManager — without this, HDR plays as SDR.
 		viewModel.onHDRModeDetected = { [weak self] mode, fps in
-			self?.applyDisplayCriteria(for: mode, fps: Float(fps))
+			self?.applyDisplayCriteria(
+				for: mode, fps: fps > 0 ? Float(fps) : DisplayCriteriaPolicy.defaultRefreshRate)
 		}
 		#endif
 	}
