@@ -1529,7 +1529,7 @@ class ExoPlayerEngine(private val context: Context) : PlayerEngine {
             if (recoverFromAudioRendererError(error)) return
             val message = describePlaybackError(error)
             Log.e(TAG, "Player error: $message", error)
-            delegate?.onError(message)
+            delegate?.onFatalError(message)
         }
 
         override fun onTracksChanged(tracks: Tracks) {

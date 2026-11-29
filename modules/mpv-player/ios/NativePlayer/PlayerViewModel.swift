@@ -238,6 +238,14 @@ final class PlayerViewModel: NSObject, ObservableObject {
 		return (value?.isEmpty == false) ? value! : fallback
 	}
 
+	/// What the error overlays say. A stream mpv could not open arrives as its code, which is told
+	/// in the user's language; any other error is its own text.
+	var errorBody: String? {
+		guard let message = errorMessage else { return nil }
+		guard MPVLoadFailure(rawValue: message) != nil else { return message }
+		return str("playbackErrorDetail", "An error occurred while playing the video.")
+	}
+
 	// MARK: - Internals
 
 	private var autoHideTask: Task<Void, Never>?

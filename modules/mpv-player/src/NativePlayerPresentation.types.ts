@@ -216,6 +216,7 @@ export type NativePlayerStrings = Partial<
     | "chapters"
     | "technicalInfo"
     | "playbackError"
+    | "playbackErrorDetail"
     | "close"
     | "reset"
     | "off"

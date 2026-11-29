@@ -113,4 +113,119 @@ class MpvLoadGenerationsTest {
         generations.onStartFile(2)
         assertEquals(next, generations.current)
     }
+
+    // A load as load() leaves it once loadfile returned: begun, queued, issued.
+    private fun MpvLoadGenerations.issued(entryId: Long): Long = load(entryId).also { markIssued(it) }
+
+    @Test fun loadThatNeverLoadedFailsOnce() {
+        val generations = MpvLoadGenerations()
+        val generation = generations.begin()
+        assertTrue(generations.claimFailure(generation))
+        // The timer, the idle and 120 segment errors all land on the one load.
+        assertFalse(generations.claimFailure(generation))
+    }
+
+    @Test fun replacedLoadsSignalsDoNotFailTheNewLoad() {
+        val generations = MpvLoadGenerations()
+        val first = generations.begin()
+        val second = generations.begin()
+        // The replaced load's timer, and its end that stop sends.
+        assertFalse(generations.claimFailure(first))
+        assertTrue(generations.claimFailure(second))
+    }
+
+    @Test fun loadedLoadNeverFails() {
+        val (generations, first) = playing()
+        generations.markLoaded()
+        // Its timer firing late, or an error in the middle of playback.
+        assertFalse(generations.claimFailure(first))
+    }
+
+    @Test fun fileLoadedOfAReplacedFileDoesNotMarkTheNewLoadAsLoaded() {
+        val (generations, _) = playing()
+        val second = generations.load(entryId = 2)
+        // The old file's event, handled after load() began the new one and before its file started.
+        generations.markLoaded()
+        assertTrue(generations.claimFailure(second))
+    }
+
+    // The failure is claimed on the event thread and reported on the main one, where load() may
+    // have begun the next load in between: the report checks isLatest, and the claim of the old
+    // load must leave the new one to fail on its own.
+    @Test fun failureClaimedForAReplacedLoadLeavesTheNewLoadItsOwn() {
+        val generations = MpvLoadGenerations()
+        val first = generations.issued(entryId = 1)
+        assertEquals(first, generations.claimIssuedFailure())
+        val second = generations.begin()
+        assertFalse(generations.isLatest(first))
+        // The idle that load()'s stop leaves, before the new loadfile returned.
+        assertNull(generations.claimIssuedFailure())
+        generations.markIssued(second)
+        assertEquals(second, generations.claimIssuedFailure())
+    }
+
+    @Test fun newLoadAfterAFailureCanFailAgain() {
+        val generations = MpvLoadGenerations()
+        assertTrue(generations.claimFailure(generations.begin()))
+        assertTrue(generations.claimFailure(generations.begin()))
+    }
+
+    @Test fun nothingFailsBeforeAnyLoadOrAfterTeardown() {
+        val generations = MpvLoadGenerations()
+        assertFalse(generations.claimFailure(0))
+        assertFalse(generations.claimFailure(1))
+        val generation = generations.begin()
+        generations.reset()
+        assertFalse(generations.claimFailure(generation))
+    }
+
+    @Test fun idleBeforeTheLoadWasIssuedFailsNothing() {
+        val generations = MpvLoadGenerations()
+        val generation = generations.begin()
+        // stop inside load() leaves mpv idle for a moment: not this load's failure.
+        assertNull(generations.claimIssuedFailure())
+        generations.markIssued(generation)
+        assertEquals(generation, generations.claimIssuedFailure())
+        assertNull(generations.claimIssuedFailure())
+    }
+
+    @Test fun idleOfAnOlderLoadDoesNotFailANewerLoadThatIsNotIssuedYet() {
+        val generations = MpvLoadGenerations()
+        generations.issued(entryId = 1)
+        val second = generations.begin()
+        assertNull(generations.claimIssuedFailure())
+        generations.markIssued(second)
+        assertEquals(second, generations.claimIssuedFailure())
+    }
+
+    @Test fun issuedMarkOfAReplacedLoadIsIgnored() {
+        val generations = MpvLoadGenerations()
+        val first = generations.begin()
+        generations.begin()
+        generations.markIssued(first)
+        assertNull(generations.claimIssuedFailure())
+    }
+
+    @Test fun loadedOrTornDownLoadIsNeverFailedByIdle() {
+        val (loaded, _) = playing()
+        loaded.markIssued(loaded.current!!)
+        loaded.markLoaded()
+        assertNull(loaded.claimIssuedFailure())
+
+        val (tornDown, _) = playing()
+        tornDown.markIssued(tornDown.current!!)
+        tornDown.reset()
+        assertNull(tornDown.claimIssuedFailure())
+    }
+
+    @Test fun timerAndIdleShareTheOneFailure() {
+        val generations = MpvLoadGenerations()
+        val generation = generations.issued(entryId = 1)
+        assertEquals(generation, generations.claimIssuedFailure())
+        assertFalse(generations.claimFailure(generation))
+
+        val next = generations.issued(entryId = 2)
+        assertTrue(generations.claimFailure(next))
+        assertNull(generations.claimIssuedFailure())
+    }
 }

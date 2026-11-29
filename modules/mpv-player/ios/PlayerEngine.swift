@@ -737,6 +737,12 @@ extension MPVPlayerEngine: MPVLayerRendererDelegate {
 		}
 	}
 
+	func renderer(_: MPVLayerRenderer, didFailToLoad failure: MPVLoadFailure, loadGeneration: UInt) {
+		// A newer loadVideo() replaced the load that failed.
+		guard loadGeneration == self.loadGeneration else { return }
+		delegate?.engine(self, didFailWithError: failure.rawValue)
+	}
+
 	func renderer(_: MPVLayerRenderer, didBecomeReadyToSeek ready: Bool) {
 		DispatchQueue.main.async { [weak self] in
 			guard let self else { return }

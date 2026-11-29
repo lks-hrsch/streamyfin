@@ -1,5 +1,4 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { declared } from "@/test-utils/nativeSource";
 import {
   RECEIVER_LOAD_TIMEOUT_MS,
   RECEIVER_MAX_QUEUE_ITEMS,
@@ -9,16 +8,6 @@ import {
 const ANDROID =
   "modules/mpv-player/android/src/main/java/expo/modules/mpvplayer/cast";
 const IOS = "modules/mpv-player/ios/Cast";
-
-const read = (path: string) =>
-  readFileSync(join(__dirname, "..", path), "utf8");
-
-/** The number a native declaration holds, its digit separators dropped. */
-const declared = (path: string, pattern: RegExp): number => {
-  const match = read(path).match(pattern);
-  if (!match) throw new Error(`${pattern} not found in ${path}`);
-  return Number(match[1].replaceAll("_", ""));
-};
 
 // The native Cast engines and receiver readers speak to the same receiver as
 // the TypeScript sender, so they wait as long, page a queue the same way and

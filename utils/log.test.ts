@@ -314,6 +314,20 @@ describe("logAndCaptureError — what is kept local", () => {
     expect(readFromLog()).toHaveLength(1);
   });
 
+  // #2456 and #2495: the server ended the load, and the player's report says
+  // which way. Both are in the local log for the user to read.
+  test("a stream mpv could not open is logged and not sent", () => {
+    logAndCaptureError("NativePlayer playback error", "mpvOpenFailed");
+    logAndCaptureError("NativePlayer playback error", "mpvLoadTimedOut");
+    expect(mockCaptured).toHaveLength(0);
+    expect(readFromLog()).toHaveLength(2);
+  });
+
+  test("any other native player error is still sent", () => {
+    logAndCaptureError("NativePlayer playback error", "The decoder died");
+    expect(mockCaptured).toHaveLength(1);
+  });
+
   test("a Cloudflare tunnel that is down is not sent", () => {
     logAndCaptureError("Sessions", httpError(newServer(), "/Sessions", 530));
     expect(mockCaptured).toHaveLength(0);

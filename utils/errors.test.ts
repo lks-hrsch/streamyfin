@@ -672,6 +672,19 @@ describe("isEnvironmentError", () => {
     expect(isEnvironmentError(httpError(200, { data: "" }))).toBe(false);
     expect(isEnvironmentError(new Error("boom"))).toBe(false);
   });
+
+  // The native player reports a stream mpv could not open by its code, which
+  // is a string, not an Error.
+  test("covers a stream mpv could not open, by the code the player sends", () => {
+    expect(isEnvironmentError("mpvOpenFailed")).toBe(true);
+    expect(isEnvironmentError("mpvLoadTimedOut")).toBe(true);
+  });
+
+  test("leaves any other native player error alone", () => {
+    expect(isEnvironmentError("Failed to restart renderer after destroy")).toBe(
+      false,
+    );
+  });
 });
 
 describe("isAbortLikeError", () => {
