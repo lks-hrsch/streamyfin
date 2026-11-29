@@ -167,7 +167,10 @@ import {
   getSegmentsForItem,
   type SegmentBuckets,
 } from "@/utils/segments";
-import { rememberSeriesTrack } from "@/utils/seriesTrackMemory";
+import {
+  type RememberTrackSettings,
+  rememberSeriesTrackFromRow,
+} from "@/utils/seriesTrackMemory";
 import {
   decideStillWatchingOnce,
   isStillWatchingDueAtEnd,
@@ -175,6 +178,7 @@ import {
   resetStillWatchingSession,
   revertStillWatchingAutoplay,
 } from "@/utils/stillWatching";
+import { rankableTrack } from "@/utils/streamRanker";
 import {
   isLocalSubtitleIndex,
   localSubtitleIndex,
@@ -305,45 +309,37 @@ const nativePlayerSubtitleFacade: SubtitleSelectablePlayer = {
 };
 
 /**
- * Persist a deliberate in-player track pick as the series preference (stored
- * by language — indexes differ between episode files). Client-side sidecar
- * selections carry no server-side identity and are skipped.
+ * Persist a deliberate in-player track pick as the series preference. It is
+ * stored by language and by what the track was, since indexes differ between
+ * episode files. Client-side sidecar selections carry no server-side identity
+ * and are skipped.
  */
 const rememberSeriesSelection = (
   session: NativeSession,
   kind: "audio" | "subtitle",
   jellyfinIndex: number,
-  settings:
-    | {
-        rememberAudioSelections?: boolean;
-        rememberSubtitleSelections?: boolean;
-      }
-    | null
-    | undefined,
+  settings: RememberTrackSettings | null | undefined,
 ) => {
-  const item = session.item;
-  if (item?.Type !== "Episode" || !item.SeriesId) return;
   // A sidecar has no server-side stream to read a language off, so there is
   // nothing to remember for the next episode.
   if (isLocalSubtitleIndex(jellyfinIndex)) return;
-  const streams = session.stream.mediaSource.MediaStreams;
-  if (kind === "audio") {
-    if (!settings?.rememberAudioSelections) return;
-    const lang = streams?.find(
-      (s) => s.Index === jellyfinIndex && s.Type === "Audio",
-    )?.Language;
-    if (lang) rememberSeriesTrack(item.SeriesId, { audioLang: lang });
-    return;
+  const type = kind === "audio" ? "Audio" : "Subtitle";
+  const stream = session.stream.mediaSource.MediaStreams?.find(
+    (s) => s.Index === jellyfinIndex && s.Type === type,
+  );
+  const row: Parameters<typeof rememberSeriesTrackFromRow>[0]["row"] | null =
+    kind === "subtitle" && jellyfinIndex === SUBTITLES_OFF
+      ? { kind: "off" }
+      : stream
+        ? {
+            kind: "server",
+            language: stream.Language ?? undefined,
+            rankable: rankableTrack(stream),
+          }
+        : null;
+  if (row) {
+    rememberSeriesTrackFromRow({ item: session.item, kind, row, settings });
   }
-  if (!settings?.rememberSubtitleSelections) return;
-  if (jellyfinIndex === -1) {
-    rememberSeriesTrack(item.SeriesId, { subtitleLang: "off" });
-    return;
-  }
-  const lang = streams?.find(
-    (s) => s.Index === jellyfinIndex && s.Type === "Subtitle",
-  )?.Language;
-  if (lang) rememberSeriesTrack(item.SeriesId, { subtitleLang: lang });
 };
 
 const mapSearchResults = (
