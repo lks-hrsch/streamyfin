@@ -579,6 +579,7 @@ export const TVSeriesPage: React.FC<TVSeriesPageProps> = ({
             <TVSeerrPendingRequest
               details={seerr.title}
               disabled={isSeasonModalVisible}
+              fallbackFocus={playButtonRef}
               style={{ marginTop: scaleSize(16) }}
             />
           </View>

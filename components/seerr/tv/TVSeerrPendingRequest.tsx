@@ -1,28 +1,55 @@
 import { Ionicons } from "@expo/vector-icons";
 import type React from "react";
+import { useCallback, useRef } from "react";
 import { useTranslation } from "react-i18next";
-import { type StyleProp, View, type ViewStyle } from "react-native";
+import {
+  type StyleProp,
+  View,
+  type ViewInstance,
+  type ViewStyle,
+} from "react-native";
 import { Text } from "@/components/common/Text";
 import { TVButton } from "@/components/tv";
 import { useScaledTVTypography } from "@/constants/TVTypography";
 import { useSeerrPendingRequest } from "@/hooks/useSeerrPendingRequest";
+import { useTVFocusRestore } from "@/hooks/useTVFocusRestore";
 import type { MovieDetails, TvDetails } from "@/utils/seerr/types";
+
+interface Props {
+  details: MovieDetails | TvDetails | undefined;
+  onDecided?: () => void;
+  disabled?: boolean;
+  /** Where the focus goes once a decision has taken the buttons away. */
+  fallbackFocus?: ViewInstance | null;
+  /** Its place on the page: room above it, where it follows a list. */
+  style?: StyleProp<ViewStyle>;
+}
 
 /**
  * The TV's approve and decline for a request that waits, with who asked:
  * the phone's SeerrPendingRequest, for Seerr's page and a library series'
  * page alike. Nothing for anyone who may not decide, or when nothing waits.
  */
-export const TVSeerrPendingRequest: React.FC<{
-  details: MovieDetails | TvDetails | undefined;
-  onDecided?: () => void;
-  disabled?: boolean;
-  /** Its place on the page: room above it, where it follows a list. */
-  style?: StyleProp<ViewStyle>;
-}> = ({ details, onDecided, disabled, style }) => {
+export const TVSeerrPendingRequest: React.FC<Props> = ({
+  details,
+  onDecided,
+  disabled,
+  fallbackFocus,
+  style,
+}) => {
   const { t } = useTranslation();
   const typography = useScaledTVTypography();
-  const pending = useSeerrPendingRequest(details, onDecided);
+  // The focused button goes with the request it decided, which leaves
+  // Android TV with nothing focused, and the next Back then leaves the page
+  // (android-tv-modal-close-loses-focus): the page's own button takes it.
+  const fallbackRef = useRef(fallbackFocus);
+  fallbackRef.current = fallbackFocus;
+  const restoreFocus = useTVFocusRestore();
+  const decided = useCallback(() => {
+    onDecided?.();
+    restoreFocus(() => fallbackRef.current);
+  }, [onDecided, restoreFocus]);
+  const pending = useSeerrPendingRequest(details, decided);
   if (!pending) return null;
 
   return (
