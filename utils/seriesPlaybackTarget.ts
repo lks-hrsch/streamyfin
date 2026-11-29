@@ -1,4 +1,6 @@
 import type { BaseItemDto } from "@jellyfin/sdk/lib/generated-client";
+import type { TFunction } from "i18next";
+import { episodeCode } from "@/utils/episodeLabel";
 
 /**
  * Picks the episode a series-level Play action should target.
@@ -17,3 +19,19 @@ export const getSeriesPlaybackTarget = (
   ) ??
   episodes.find((episode) => !episode.UserData?.Played) ??
   episodes[0];
+
+/**
+ * The TV series page's Play: "Play S1:E3", or "Continue S1:E3" for an
+ * episode in progress, and just the verb for one without numbers.
+ */
+export const seriesPlayLabel = (
+  t: TFunction,
+  target: BaseItemDto | undefined,
+): string => {
+  const verb =
+    (target?.UserData?.PlaybackPositionTicks ?? 0) > 0
+      ? t("home.continue")
+      : t("common.play");
+  const code = target && episodeCode(target);
+  return code ? `${verb} ${code}` : verb;
+};

@@ -1,5 +1,9 @@
 import i18next from "i18next";
-import { episodeNumberLabel, episodeSubtitle } from "@/utils/episodeLabel";
+import {
+  episodeCode,
+  episodeNumberLabel,
+  episodeSubtitle,
+} from "@/utils/episodeLabel";
 
 beforeAll(() =>
   i18next.init({
@@ -72,4 +76,23 @@ test("an episode without a series name leaves the series out", () => {
     }),
   ).toBe("Saison 2 Épisode 3");
   expect(episodeSubtitle(i18next.t, {})).toBe("");
+});
+
+describe("episodeCode", () => {
+  test("names an episode by its season and number", () => {
+    expect(episodeCode({ ParentIndexNumber: 1, IndexNumber: 3 })).toBe("S1:E3");
+    // Specials are season 0, a number like any other.
+    expect(episodeCode({ ParentIndexNumber: 0, IndexNumber: 1 })).toBe("S0:E1");
+  });
+
+  // The TV series page's Play read "Play Sundefined:Eundefined" for an
+  // episode the library had not numbered.
+  test("has no code for an episode without both numbers", () => {
+    expect(episodeCode({ ParentIndexNumber: 1 })).toBeUndefined();
+    expect(episodeCode({ IndexNumber: 3 })).toBeUndefined();
+    expect(
+      episodeCode({ ParentIndexNumber: null, IndexNumber: null }),
+    ).toBeUndefined();
+    expect(episodeCode({})).toBeUndefined();
+  });
 });

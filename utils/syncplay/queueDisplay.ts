@@ -1,18 +1,14 @@
 import type { Api } from "@jellyfin/sdk";
 import type { BaseItemDto } from "@jellyfin/sdk/lib/generated-client";
 import { SYNCPLAY_QUEUE_POSTER_WIDTH } from "@/constants/SyncPlay";
+import { episodeCode } from "@/utils/episodeLabel";
 import { getPrimaryImageUrl } from "@/utils/jellyfin/image/getPrimaryImageUrl";
 import { toImagePixels } from "@/utils/jellyfin/image/imagePixels";
-
-const episodeNumber = (item: BaseItemDto) =>
-  item.ParentIndexNumber != null && item.IndexNumber != null
-    ? `S${item.ParentIndexNumber}:E${item.IndexNumber}`
-    : null;
 
 /** Under a queue row's title: the series for an episode, the year for a film. */
 export const syncPlayQueueSubtitle = (item: BaseItemDto): string =>
   item.Type === "Episode"
-    ? [item.SeriesName, episodeNumber(item)].filter(Boolean).join(" · ")
+    ? [item.SeriesName, episodeCode(item)].filter(Boolean).join(" · ")
     : item.ProductionYear
       ? String(item.ProductionYear)
       : "";

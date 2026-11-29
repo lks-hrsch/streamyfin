@@ -1,3 +1,4 @@
+import type { BaseItemDto } from "@jellyfin/sdk/lib/generated-client/models";
 import { render, screen } from "@testing-library/react-native";
 import { TVPosterCard } from "./TVPosterCard";
 
@@ -37,4 +38,30 @@ test("the badge of the current item speaks the user's language", async () => {
 
   expect(screen.getByText("player.now_playing")).toBeTruthy();
   expect(screen.queryByText("Now Playing")).toBeNull();
+});
+
+const renderEpisode = (episode: BaseItemDto) =>
+  render(
+    <TVPosterCard
+      item={{ Id: "e1", Name: "Pilot", Type: "Episode", ...episode }}
+      orientation='horizontal'
+      imageUrlGetter={() =>
+        "https://jellyfin.example.com/Items/e1/Images/Primary"
+      }
+      onPress={() => {}}
+    />,
+  );
+
+test("an episode's subtitle names its season and number", async () => {
+  await renderEpisode({ ParentIndexNumber: 2, IndexNumber: 4 });
+
+  expect(screen.getByText("S2:E4")).toBeTruthy();
+});
+
+// An episode the library had not numbered read "Snull:Enull" when its
+// numbers came as null.
+test("an episode without numbers shows no code", async () => {
+  await renderEpisode({ ParentIndexNumber: null, IndexNumber: null });
+
+  expect(screen.queryByText(/^S.*:E/)).toBeNull();
 });

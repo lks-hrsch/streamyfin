@@ -5,6 +5,7 @@ import {
   CARD_IMAGE_WIDTH_STEP_PX,
   MAX_CARD_IMAGE_WIDTH_PX,
 } from "@/constants/Images";
+import { episodeCode } from "@/utils/episodeLabel";
 import { getPortraitImageUrl } from "@/utils/jellyfin/image/getPortraitImageUrl";
 import { getWideImageUrl } from "@/utils/jellyfin/image/getWideImageUrl";
 import { toImagePixels } from "@/utils/jellyfin/image/imagePixels";
@@ -144,16 +145,13 @@ export const cardSubtitle = (
   episodeLabel?: string,
 ): string | null => {
   if (item.Type === "Episode") {
-    const episodeNumber = `S${item.ParentIndexNumber}:E${item.IndexNumber}`;
+    const code = episodeCode(item);
     if (episodeLabel === undefined) {
-      return `${episodeNumber} - ${item.SeriesName ?? ""}`;
+      return code
+        ? `${code} - ${item.SeriesName ?? ""}`
+        : (item.SeriesName ?? null);
     }
-
-    const hasEpisodeNumber =
-      item.ParentIndexNumber != null && item.IndexNumber != null;
-    return [hasEpisodeNumber ? episodeNumber : null, episodeLabel]
-      .filter(Boolean)
-      .join(" - ");
+    return [code, episodeLabel].filter(Boolean).join(" - ");
   }
   return item.ProductionYear ? String(item.ProductionYear) : null;
 };
