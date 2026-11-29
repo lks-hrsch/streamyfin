@@ -60,6 +60,35 @@ export const PLAYBACK_REPORT_TIMEOUT_MS = 15_000;
 export const LIVE_STREAM_CLOSE_ATTEMPTS = 3;
 export const LIVE_STREAM_CLOSE_RETRY_DELAY_MS = 2_000;
 
+/**
+ * How long, in ms, the native player waits for mpv to open a stream before it
+ * gives up and shows the playback error. mpv reports a stream it cannot open
+ * at once, but a server that answers every request slowly (a transcode that
+ * keeps failing segment by segment) leaves it retrying in silence, so the
+ * spinner never ends. A single silent request is ended by mpv itself at its
+ * 60 s network timeout, so this one is for the slow answered case and must
+ * clear one such wait; a Jellyfin transcode start takes 10 to 30 s or more on
+ * slow hardware, and 90 s is three times that. A Live TV tuner that needs
+ * longer fails here: raise it if that is reported. The timer keeps counting
+ * while the app is suspended, so a load that began just before a suspension
+ * can fail on resume. Mirrored in `MPVLoadOutcome.swift`;
+ * `constants/Playback.test.ts` pins the copy.
+ */
+export const MPV_LOAD_TIMEOUT_MS = 90_000;
+
+/**
+ * What the native players send as the `error` of onError when mpv could not
+ * open a stream: it said so (open failed) or said nothing in time (timed
+ * out). The server or the network ended the load, which is nothing the app
+ * can act on, so `isMpvLoadFailure` keeps it out of Sentry, and the error
+ * overlays say it in the user's language instead of in these words. Mirrored
+ * in `MPVLoadFailure` (Swift); `constants/Playback.test.ts` pins the copy.
+ */
+export const MPV_LOAD_FAILURE_CODES = [
+  "mpvOpenFailed",
+  "mpvLoadTimedOut",
+] as const;
+
 export type Bitrate = {
   key: string;
   value: number | undefined;

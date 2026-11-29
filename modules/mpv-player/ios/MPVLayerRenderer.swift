@@ -14,6 +14,9 @@ protocol MPVLayerRendererDelegate: AnyObject {
     func renderer(_ renderer: MPVLayerRenderer, didDetectHDRMode mode: HDRMode, fps: Double)
     func renderer(_ renderer: MPVLayerRenderer, didSelectAudioOutput audioOutput: String)
     func rendererPlaybackDidRestart(_ renderer: MPVLayerRenderer, loadGeneration: UInt)
+    /// mpv could not open the stream, or did not in time. `loadGeneration` names the load that
+    /// failed, like the position callback.
+    func renderer(_ renderer: MPVLayerRenderer, didFailToLoad failure: MPVLoadFailure, loadGeneration: UInt)
     /// Fired only for a genuine end-of-file (MPV_END_FILE_REASON_EOF) — never
     /// for stop/quit during teardown, which would emit spurious end events.
     func rendererDidReachEnd(_ renderer: MPVLayerRenderer)
@@ -145,6 +148,8 @@ final class MPVLayerRenderer {
     private var pendingLoads: [(generation: UInt, entryId: Int64?)] = []
     private var latestLoadGeneration: UInt = 0
     private var activeLoadGeneration: UInt = 0
+    /// Queue-confined: whether the latest load has opened or failed, so a failure is raised once.
+    private var loadOutcome = MPVLoadOutcome()
     /// Position updates dropped while a load waits for its file; logged at START_FILE.
     private var skippedReplacedFileUpdates = 0
 
@@ -647,6 +652,7 @@ final class MPVLayerRenderer {
             self?.pendingLoads.removeAll()
             self?.latestLoadGeneration = 0
             self?.activeLoadGeneration = 0
+            self?.loadOutcome.cancel()
             self?.skippedReplacedFileUpdates = 0
         }
 
@@ -749,6 +755,8 @@ final class MPVLayerRenderer {
 
             guard let handle = self.mpv else { return }
 
+            self.loadOutcome.begin(generation: loadGeneration)
+            self.armLoadTimeout(generation: loadGeneration)
             self.apply(commands: preset.commands, on: handle)
             // Stop previous playback before loading new file
             self.command(handle, ["stop"])
@@ -808,7 +816,39 @@ final class MPVLayerRenderer {
                 // positions stay held back, as they belong to another item.
                 self.pendingLoads.removeAll { $0.generation == loadGeneration }
                 Logger.shared.log("loadfile was refused (\(status)), positions stay held back", type: "Error")
+                self.failLoad(.openFailed, generation: loadGeneration, because: "loadfile refused (\(status))")
             }
+        }
+    }
+
+    /// mpv reports nothing while a server answers every request slowly (each segment of a failing
+    /// HLS transcode, say), so a load that never opens ends here. Never cancelled, by design: the
+    /// timer of a replaced, opened or torn down load is a no-op in `loadOutcome`.
+    private func armLoadTimeout(generation: UInt) {
+        queue.asyncAfter(deadline: .now() + .milliseconds(MPVLoadOutcome.timeoutMs)) { [weak self] in
+            self?.failLoad(.timedOut, generation: generation, because: "no answer in time")
+        }
+    }
+
+    /// Ends a load that never opened, once: stops mpv (which also ends the walk through the
+    /// segments of a failed HLS open), clears the spinner and reports the failure. On `queue`.
+    /// A nil `generation` is a load waiting for its file, which fails nothing.
+    private func failLoad(_ failure: MPVLoadFailure, generation: UInt?, because reason: String) {
+        // A timer can run after stop() cleared the handle, which is what ends it here.
+        guard let handle = mpv, let generation,
+              loadOutcome.claimFailure(generation: generation) else { return }
+        Logger.shared.log("mpv load failed: \(failure.rawValue) (\(reason))", type: "Error")
+        command(handle, ["stop"])
+        if isLoading {
+            isLoading = false
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                self.delegate?.renderer(self, didChangeLoading: false)
+            }
+        }
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.delegate?.renderer(self, didFailToLoad: failure, loadGeneration: generation)
         }
     }
 
@@ -999,7 +1039,9 @@ final class MPVLayerRenderer {
             else { break }
             if event.error < 0 {
                 // mpv refused the file: nothing will start for this load.
+                let generation = pendingLoads[index].generation
                 pendingLoads.remove(at: index)
+                failLoad(.openFailed, generation: generation, because: "loadfile failed (\(event.error))")
             } else if let reply = event.data?.assumingMemoryBound(to: mpv_event_command.self).pointee {
                 pendingLoads[index].entryId = Self.playlistEntryId(in: reply.result)
             }
@@ -1038,6 +1080,7 @@ final class MPVLayerRenderer {
             }
 
         case MPV_EVENT_FILE_LOADED:
+            loadOutcome.markLoaded(generation: isLoadPending ? nil : activeLoadGeneration)
             applySubtitleLayout()
             // Add external subtitles now that the file is loaded
             if !pendingExternalSubtitles.isEmpty, let handle = mpv {
@@ -1126,15 +1169,25 @@ final class MPVLayerRenderer {
                 }
             }
         case MPV_EVENT_END_FILE:
-            // Only a real EOF counts as "playback ended". The other reasons
-            // (stop, quit, error, redirect) fire during teardown and stream
-            // replacement, where an end event would incorrectly trigger the
-            // native player's auto-advance/auto-close.
-            if let endFile = event.data?.assumingMemoryBound(to: mpv_event_end_file.self).pointee,
-               endFile.reason == MPV_END_FILE_REASON_EOF {
-                DispatchQueue.main.async { [weak self] in
-                    guard let self else { return }
-                    self.delegate?.rendererDidReachEnd(self)
+            // Only a real EOF counts as "playback ended". Stop and quit are teardown and
+            // stream replacement (measured: an open aborted by the app ends with one of
+            // them, never with error), and an end event there would incorrectly trigger the
+            // native player's auto-advance/auto-close. An error is a failed load when the
+            // file never loaded, which `loadOutcome` decides (the latest load, once: a failed
+            // HLS open ends with one error per segment). Redirect is mpv reading a plain
+            // playlist's entries and stays ignored.
+            if let endFile = event.data?.assumingMemoryBound(to: mpv_event_end_file.self).pointee {
+                if endFile.reason == MPV_END_FILE_REASON_EOF {
+                    DispatchQueue.main.async { [weak self] in
+                        guard let self else { return }
+                        self.delegate?.rendererDidReachEnd(self)
+                    }
+                } else if endFile.reason == MPV_END_FILE_REASON_ERROR {
+                    failLoad(
+                        .openFailed,
+                        generation: isLoadPending ? nil : activeLoadGeneration,
+                        because: "end-file error: \(String(cString: mpv_error_string(endFile.error)))"
+                    )
                 }
             }
 
