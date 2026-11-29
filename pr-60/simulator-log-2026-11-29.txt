@@ -1,0 +1,100 @@
+PR #60, Apple TV simulator, 2026-11-29 (times local, UTC+1)
+
+Setup: Apple TV 4K simulator (tvOS 27.0, Xcode 27.2), Debug build of the
+branch with Metro, local test server (e2e/test-server, Jellyfin 12.2), test
+user. Presses from an XCUITest driver (XCUIRemote). "server" lines are what
+Jellyfin's GET /Sessions recorded for the Apple TV session, polled about
+every 0.5 to 1 s; (xN) = the same value N polls in a row.
+
+The simulator has no touch surface: neither XCUIRemote nor simctl nor
+DeviceHub sends a clickpad pan, so no "remote pan:" line can occur here.
+What it does show: the buttons do what they did, and every thumb press
+reaches NativePlayerViewController.pressesBegan before its recognizer acts.
+
+== 1. Press order in recognizer mode (zone none)
+Build: c10e6aa8 plus 7 temporary log lines (TEMPDEBUG, not committed): one
+at the top of pressesBegan/Ended/Cancelled, one in each press handler.
+Press types: 2 left, 3 right, 4 select, 6 playPause.
+
+12:59:06.996 TEMPDEBUG pressesBegan [4]
+12:59:06.998 TEMPDEBUG action handleSelectPress
+12:59:06.998 TEMPDEBUG pressesCancelled [4]
+12:59:07.038 zone none -> chrome
+12:59:11.129 zone chrome -> none
+13:04:42.747 TEMPDEBUG pressesBegan [6]
+13:04:42.747 TEMPDEBUG action handlePlayPausePress
+13:04:42.747 TEMPDEBUG pressesCancelled [6]
+13:04:42.748 zone none -> chrome
+13:04:46.004 TEMPDEBUG pressesBegan [6]
+13:04:46.006 TEMPDEBUG action handlePlayPausePress
+13:04:46.007 TEMPDEBUG pressesCancelled [6]
+13:04:50.073 zone chrome -> none
+13:04:53.203 TEMPDEBUG pressesBegan [3]
+13:04:53.214 TEMPDEBUG action handleRightPress
+13:04:53.215 TEMPDEBUG pressesCancelled [3]
+13:04:57.431 TEMPDEBUG pressesBegan [2]
+13:04:57.432 TEMPDEBUG action handleLeftPress
+13:04:57.432 TEMPDEBUG pressesCancelled [2]
+
+The Select at 12:59:06 came with the chrome hidden, the second Play/Pause
+at 13:04:46 with it shown (playing paused, the chrome up): pressesBegan
+reached the controller both times.
+
+== 2. Buttons, without extra logging (the sources of c10e6aa8: the 11:xx runs
+   were built before the temporary lines went in, the last run after they came out)
+
+-- Play/Pause, wait, Play/Pause (driver: 11:19:34.849 and 11:19:43.096)
+(x1) 11:19:31.299 server | Fire and Blood | 54.2 s | playing
+(x1) 11:19:34.105 server | Fire and Blood | 57.2 s | playing
+(x4) 11:19:36.417 server | Fire and Blood | 58.5 s | paused
+(x1) 11:19:45.825 server | Fire and Blood | 59.5 s | playing
+(x1) 11:19:47.814 server | Fire and Blood | 61.5 s | playing
+
+-- Select (driver: 11:21:28.743): the chrome shows, playback goes on
+11:21:28.829 zone none -> chrome
+11:21:32.927 zone chrome -> none
+(x1) 11:21:26.588 server | The North Remembers | 55.0 s | playing
+(x1) 11:21:27.429 server | The North Remembers | 56.0 s | playing
+(x1) 11:21:28.258 server | The North Remembers | 57.0 s | playing
+(x1) 11:21:29.328 server | The North Remembers | 58.0 s | playing
+(x1) 11:21:30.520 server | The North Remembers | 59.0 s | playing
+(x1) 11:21:31.408 server | The North Remembers | 60.0 s | playing
+(x1) 11:21:32.443 server | The North Remembers | 61.0 s | playing
+(x2) 11:21:33.555 server | The North Remembers | 62.2 s | playing
+(x1) 11:21:34.914 server | The North Remembers | 63.2 s | playing
+(x2) 11:21:35.553 server | The North Remembers | 64.2 s | playing
+(x1) 11:21:36.843 server | The North Remembers | 65.2 s | playing
+
+-- Ring right (driver: 11:22:53.905), ring left (11:23:00.133)
+(x1) 11:22:51.787 server | Fire and Blood | 10.5 s | playing
+(x2) 11:22:52.692 server | Fire and Blood | 11.5 s | playing
+(x1) 11:22:53.871 server | Fire and Blood | 12.5 s | playing
+(x1) 11:22:54.739 server | Fire and Blood | 43.0 s | playing
+(x1) 11:22:55.915 server | Fire and Blood | 44.0 s | playing
+(x1) 11:22:56.406 server | Fire and Blood | 45.0 s | playing
+(x1) 11:22:57.691 server | Fire and Blood | 46.0 s | playing
+(x2) 11:22:58.272 server | Fire and Blood | 47.0 s | playing
+(x1) 11:22:59.548 server | Fire and Blood | 48.0 s | playing
+(x1) 11:23:00.082 server | Fire and Blood | 49.0 s | playing
+(x1) 11:23:00.827 server | Fire and Blood | 39.1 s | playing
+(x2) 11:23:01.323 server | Fire and Blood | 40.1 s | playing
+(x1) 11:23:02.333 server | Fire and Blood | 41.1 s | playing
+
+-- Clean rebuild after removing the temporary lines, final run:
+   Play/Pause (13:07:46.291), Play/Pause (13:07:52.516), Select (13:07:58.750)
+13:07:46.323 zone none -> chrome
+13:07:56.619 zone chrome -> none
+13:07:58.833 zone none -> chrome
+(x2) 13:07:44.215 server | The Matrix Reloaded | 7.0 s | playing
+(x2) 13:07:45.190 server | The Matrix Reloaded | 8.0 s | playing
+(x1) 13:07:46.180 server | The Matrix Reloaded | 9.0 s | playing
+(x12) 13:07:46.699 server | The Matrix Reloaded | 9.5 s | paused
+(x2) 13:07:52.827 server | The Matrix Reloaded | 9.6 s | playing
+(x2) 13:07:53.857 server | The Matrix Reloaded | 10.6 s | playing
+(x2) 13:07:54.848 server | The Matrix Reloaded | 11.6 s | playing
+(x2) 13:07:55.887 server | The Matrix Reloaded | 12.6 s | playing
+(x2) 13:07:56.898 server | The Matrix Reloaded | 13.6 s | playing
+(x2) 13:07:57.944 server | The Matrix Reloaded | 14.6 s | playing
+(x2) 13:07:58.942 server | The Matrix Reloaded | 15.6 s | playing
+(x2) 13:07:59.973 server | The Matrix Reloaded | 16.6 s | playing
+(x2) 13:08:00.998 server | The Matrix Reloaded | 17.6 s | playing
