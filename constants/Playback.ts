@@ -71,8 +71,8 @@ export const LIVE_STREAM_CLOSE_RETRY_DELAY_MS = 2_000;
  * slow hardware, and 90 s is three times that. A Live TV tuner that needs
  * longer fails here: raise it if that is reported. The timer keeps counting
  * while the app is suspended, so a load that began just before a suspension
- * can fail on resume. Mirrored in `MPVLoadOutcome.swift`;
- * `constants/Playback.test.ts` pins the copy.
+ * can fail on resume. Mirrored in `MPVLoadOutcome.swift` and
+ * `MPVLayerRenderer.kt`; `constants/Playback.test.ts` pins the copies.
  */
 export const MPV_LOAD_TIMEOUT_MS = 90_000;
 
@@ -82,7 +82,8 @@ export const MPV_LOAD_TIMEOUT_MS = 90_000;
  * out). The server or the network ended the load, which is nothing the app
  * can act on, so `isMpvLoadFailure` keeps it out of Sentry, and the error
  * overlays say it in the user's language instead of in these words. Mirrored
- * in `MPVLoadFailure` (Swift); `constants/Playback.test.ts` pins the copy.
+ * in `MPVLoadFailure` (Swift) and `MpvLoadFailure` (Kotlin);
+ * `constants/Playback.test.ts` pins the copies.
  */
 export const MPV_LOAD_FAILURE_CODES = [
   "mpvOpenFailed",

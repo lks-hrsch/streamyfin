@@ -10,6 +10,7 @@ import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import expo.modules.mpvplayer.MpvLoadFailure
 import expo.modules.mpvplayer.nativeplayer.engine.ChromeEngine
 import expo.modules.mpvplayer.nativeplayer.engine.PlayerEngine
 import expo.modules.mpvplayer.nativeplayer.engine.RenderingEngine
@@ -344,6 +345,13 @@ class PlayerViewModel : PlayerEngine.Delegate {
     }
 
     fun str(key: String, fallback: String? = null): String = strings.get(key, fallback)
+
+    /**
+     * What the error overlays say. A stream mpv could not open arrives as its code, which is told
+     * in the user's language; any other error is its own text.
+     */
+    val errorBody: String?
+        get() = errorMessage?.let { if (MpvLoadFailure.isWireName(it)) str("playbackErrorDetail") else it }
 
     // Controllers
     var volumeController: SystemVolumeController? = null
@@ -1000,6 +1008,7 @@ class PlayerViewModel : PlayerEngine.Delegate {
     fun close() {
         onDismissRequested?.invoke("closeButton")
     }
+
 
     // MARK: - Sleep Timer
     fun setSleepTimer(minutes: Int) {
