@@ -10,7 +10,11 @@ import { Image } from "@/components/common/ServerImage";
 import { Text } from "@/components/common/Text";
 import SeerrMediaIcon from "@/components/seerr/SeerrMediaIcon";
 import SeerrStatusIcon from "@/components/seerr/SeerrStatusIcon";
-import { SEERR_BACKDROP_SIZE } from "@/constants/Seerr";
+import {
+  SEERR_BACKDROP_ASPECT_RATIO,
+  SEERR_BACKDROP_SIZE,
+} from "@/constants/Seerr";
+import { POSTER_ASPECT_RATIO } from "@/constants/Values";
 import { useSeerr } from "@/hooks/useSeerr";
 import { useSeerrCanRequest } from "@/hooks/useSeerrCanRequest";
 import type {
@@ -55,7 +59,10 @@ const SeerrPoster: React.FC<Props> = ({ item, horizontal }) => {
   const mediaType = useMemo(() => getMediaType(item), [item]);
 
   const size = useMemo(() => (horizontal ? "h-28" : "w-28"), [horizontal]);
-  const ratio = useMemo(() => (horizontal ? "15/10" : "10/15"), [horizontal]);
+  const ratio = useMemo(
+    () => (horizontal ? SEERR_BACKDROP_ASPECT_RATIO : POSTER_ASPECT_RATIO),
+    [horizontal],
+  );
 
   const [canRequest] = useSeerrCanRequest(item);
 
@@ -70,7 +77,11 @@ const SeerrPoster: React.FC<Props> = ({ item, horizontal }) => {
     >
       <View className={"flex flex-col mr-2 h-auto"}>
         <View
-          className={`relative rounded-lg overflow-hidden border border-neutral-900 ${size} aspect-[${ratio}]`}
+          testID='seerr-poster-box'
+          // By style: a class built at runtime is in no stylesheet, and NativeWind
+          // keeps the empty answer for the files that write the class out whole.
+          className={`relative rounded-lg overflow-hidden border border-neutral-900 ${size}`}
+          style={{ aspectRatio: ratio }}
         >
           <Animated.View style={imageAnimatedStyle}>
             <Image
