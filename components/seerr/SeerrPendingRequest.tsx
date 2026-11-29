@@ -1,7 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import type React from "react";
 import { useTranslation } from "react-i18next";
-import { View } from "react-native";
+import { type StyleProp, View, type ViewStyle } from "react-native";
 import { Button } from "@/components/Button";
 import { Text } from "@/components/common/Text";
 import { useSeerrPendingRequest } from "@/hooks/useSeerrPendingRequest";
@@ -15,15 +15,21 @@ import type { MovieDetails, TvDetails } from "@/utils/seerr/types";
 export const SeerrPendingRequest: React.FC<{
   details: MovieDetails | TvDetails | undefined;
   onDecided?: () => void;
+  /** Arrives as `style` (nativewind-classname-arrives-as-style). */
   className?: string;
-}> = ({ details, onDecided, className = "" }) => {
+  style?: StyleProp<ViewStyle>;
+}> = ({ details, onDecided, style }) => {
   const { t } = useTranslation();
   const pending = useSeerrPendingRequest(details, onDecided);
   if (!pending) return null;
 
   return (
     // Gaps as styles: a release build drops the space-x and space-y classes.
-    <View className={`flex flex-col ${className}`} style={{ gap: 8 }}>
+    <View
+      testID='seerr-pending-request'
+      className='flex flex-col'
+      style={[{ gap: 8 }, style]}
+    >
       <View className='flex flex-row items-center' style={{ gap: 8 }}>
         <Ionicons name='person-outline' size={16} color='#9CA3AF' />
         <Text className='text-sm text-neutral-400'>

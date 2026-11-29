@@ -4,6 +4,7 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react-native";
+import { StyleSheet } from "react-native";
 import { toast } from "sonner-native";
 import { Permission } from "@/utils/seerr/permissions";
 import {
@@ -108,6 +109,22 @@ describe("SeerrPendingRequest", () => {
     );
     expect(mockApprove).toHaveBeenCalledTimes(1);
     expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  it("keeps the spacing its page asks for", async () => {
+    // NativeWind hands a className to one of the app's own components as
+    // `style` (nativewind-classname-arrives-as-style): read as className, the
+    // block sat against the page's edge on the series page.
+    await render(
+      <SeerrPendingRequest details={gameOfThrones} className='px-4 mb-4' />,
+    );
+
+    const block = screen.getByTestId("seerr-pending-request");
+    expect(StyleSheet.flatten(block.props.style)).toMatchObject({
+      paddingLeft: 16,
+      paddingRight: 16,
+      marginBottom: 16,
+    });
   });
 
   it("shows nothing to someone who may not decide", async () => {
