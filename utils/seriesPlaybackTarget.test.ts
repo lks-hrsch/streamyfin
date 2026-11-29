@@ -52,6 +52,58 @@ describe("getSeriesPlaybackTarget", () => {
     expect(getSeriesPlaybackTarget([])).toBeUndefined();
   });
 
+  // The series page sorts specials (season 0) first, so Play offered S0:E1
+  // where the server's Next up, which leaves specials out, offered S1:E1.
+  test("passes over unplayed specials for the next numbered season", () => {
+    expect(
+      getSeriesPlaybackTarget([
+        episode("special", 0, false),
+        episode("s1e1", 1, false),
+      ])?.Id,
+    ).toBe("s1e1");
+    expect(
+      getSeriesPlaybackTarget([
+        episode("special", 0, false),
+        episode("s1e1", 1, true),
+        episode("s1e2", 1, false),
+      ])?.Id,
+    ).toBe("s1e2");
+  });
+
+  test("starts a rewatch at season 1, not at the specials", () => {
+    expect(
+      getSeriesPlaybackTarget([
+        episode("special", 0, true),
+        episode("s1e1", 1, true),
+        episode("s1e2", 1, true),
+      ])?.Id,
+    ).toBe("s1e1");
+  });
+
+  test("still offers a special once every numbered episode is played", () => {
+    expect(
+      getSeriesPlaybackTarget([
+        episode("special", 0, false),
+        episode("s1e1", 1, true),
+      ])?.Id,
+    ).toBe("special");
+    // A series of nothing but specials.
+    expect(
+      getSeriesPlaybackTarget([
+        episode("first", 0, true),
+        episode("second", 0, false),
+      ])?.Id,
+    ).toBe("second");
+  });
+
+  test("continues a special in progress", () => {
+    expect(
+      getSeriesPlaybackTarget([
+        episode("special", 0, false, 10_000),
+        episode("s1e1", 1, false),
+      ])?.Id,
+    ).toBe("special");
+  });
 });
 
 describe("seriesPlayLabel", () => {
