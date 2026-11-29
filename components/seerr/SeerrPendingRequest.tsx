@@ -1,16 +1,21 @@
 import { Ionicons } from "@expo/vector-icons";
+import type { BaseItemDto } from "@jellyfin/sdk/lib/generated-client/models";
 import type React from "react";
 import { useTranslation } from "react-i18next";
 import { type StyleProp, View, type ViewStyle } from "react-native";
 import { Button } from "@/components/Button";
 import { Text } from "@/components/common/Text";
-import { useSeerrPendingRequest } from "@/hooks/useSeerrPendingRequest";
+import {
+  useSeerrDetailsToDecide,
+  useSeerrPendingRequest,
+} from "@/hooks/useSeerrPendingRequest";
 import type { MovieDetails, TvDetails } from "@/utils/seerr/types";
 
 /**
  * Who asked for a title, and approve or decline, for those who decide on
  * Seerr's requests. Nothing for anyone else or when nothing waits. Shown on
- * Seerr's page and on a library series' page alike (useSeerrPendingRequest).
+ * Seerr's page and on a library series' or movie's page alike
+ * (useSeerrPendingRequest).
  */
 export const SeerrPendingRequest: React.FC<{
   details: MovieDetails | TvDetails | undefined;
@@ -61,3 +66,15 @@ export const SeerrPendingRequest: React.FC<{
     </View>
   );
 };
+
+/**
+ * The same on a library movie's page, which a Seerr card opens for a movie
+ * the library holds: a 4K request can still wait for it there.
+ */
+export const LibraryPendingRequest: React.FC<{
+  item: BaseItemDto;
+  className?: string;
+  style?: StyleProp<ViewStyle>;
+}> = ({ item, style }) => (
+  <SeerrPendingRequest details={useSeerrDetailsToDecide(item)} style={style} />
+);

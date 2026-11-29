@@ -1,7 +1,9 @@
+import type { BaseItemDto } from "@jellyfin/sdk/lib/generated-client/models";
 import { useCallback, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner-native";
 import { useSeerr } from "@/hooks/useSeerr";
+import { useSeerrTitle } from "@/hooks/useSeerrTitle";
 import { writeErrorLog } from "@/utils/log";
 import { hasPermission, Permission } from "@/utils/seerr/permissions";
 import {
@@ -9,8 +11,25 @@ import {
   MediaRequestStatus,
   type MovieDetails,
   type TvDetails,
+  type User,
 } from "@/utils/seerr/types";
 import { createSubmission } from "@/utils/submission";
+
+/** Whether the Seerr user decides on requests (MANAGE_REQUESTS). */
+const decidesRequests = (user: User | undefined) =>
+  !!user && hasPermission(Permission.MANAGE_REQUESTS, user.permissions);
+
+/**
+ * Seerr's details of a library movie or series, for the decision on a
+ * request that waits for it: asked of Seerr only for those who make it, who
+ * are the only ones with anything to do with it on a library page.
+ */
+export const useSeerrDetailsToDecide = (
+  item: Pick<BaseItemDto, "Type" | "ProviderIds"> | null | undefined,
+) => {
+  const { seerrUser } = useSeerr();
+  return useSeerrTitle(decidesRequests(seerrUser) ? item : undefined).details;
+};
 
 /**
  * The request of a title that waits for a decision, for those who may make
@@ -30,9 +49,7 @@ export const useSeerrPendingRequest = (
   // the second would read as the first failing.
   const submission = useRef(createSubmission()).current;
 
-  const canManage =
-    !!seerrUser &&
-    hasPermission(Permission.MANAGE_REQUESTS, seerrUser.permissions);
+  const canManage = decidesRequests(seerrUser);
   const request = useMemo(
     () =>
       details?.mediaInfo?.requests?.find(

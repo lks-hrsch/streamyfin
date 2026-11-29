@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   fireEvent,
   render,
@@ -10,9 +11,13 @@ import { Permission } from "@/utils/seerr/permissions";
 import {
   MediaRequestStatus,
   MediaType,
+  type MovieDetails,
   type TvDetails,
 } from "@/utils/seerr/types";
-import { SeerrPendingRequest } from "./SeerrPendingRequest";
+import {
+  LibraryPendingRequest,
+  SeerrPendingRequest,
+} from "./SeerrPendingRequest";
 
 jest.mock("react-i18next", () => ({
   useTranslation: () => ({
@@ -26,10 +31,15 @@ jest.mock("react-i18next", () => ({
 const mockApprove = jest.fn();
 const mockDecline = jest.fn();
 const mockRefresh = jest.fn();
+const mockMovieDetails = jest.fn();
 let mockPermissions = Permission.MANAGE_REQUESTS;
 jest.mock("@/hooks/useSeerr", () => ({
   useSeerr: () => ({
-    seerrApi: { approveRequest: mockApprove, declineRequest: mockDecline },
+    seerrApi: {
+      approveRequest: mockApprove,
+      declineRequest: mockDecline,
+      movieDetails: mockMovieDetails,
+    },
     seerrUser: { id: 1, permissions: mockPermissions },
     refreshAfterRequest: mockRefresh,
   }),
@@ -142,5 +152,66 @@ describe("SeerrPendingRequest", () => {
     );
 
     expect(screen.queryByText("seerr.approve")).toBeNull();
+  });
+});
+
+describe("LibraryPendingRequest", () => {
+  // The Matrix in the library, with a 4K request waiting: a Seerr card opens
+  // the library's page for it, where the decision has to be too.
+  const theMatrix = {
+    Id: "jf-matrix",
+    Type: "Movie",
+    ProviderIds: { Tmdb: "603" },
+  } as const;
+  const matrixDetails = {
+    id: 603,
+    mediaInfo: {
+      requests: [
+        {
+          id: 9,
+          type: MediaType.MOVIE,
+          is4k: true,
+          status: MediaRequestStatus.PENDING,
+          requestedBy: { displayName: "streamyfin-test" },
+        },
+      ],
+    },
+  } as unknown as MovieDetails;
+
+  const renderOnMoviePage = () => {
+    // No garbage collection timer nor retry: either keeps Jest from exiting.
+    const client = new QueryClient({
+      defaultOptions: {
+        queries: { gcTime: Number.POSITIVE_INFINITY, retry: false },
+      },
+    });
+    return render(
+      <QueryClientProvider client={client}>
+        <LibraryPendingRequest item={theMatrix} />
+      </QueryClientProvider>,
+    );
+  };
+
+  beforeEach(() => {
+    mockMovieDetails.mockReset().mockResolvedValue(matrixDetails);
+  });
+
+  it("lets a manager decide on a request that waits for a library movie", async () => {
+    await renderOnMoviePage();
+
+    expect(
+      await screen.findByText("seerr.requested_by:streamyfin-test"),
+    ).toBeTruthy();
+    expect(mockMovieDetails).toHaveBeenCalledWith(603);
+    await fireEvent.press(screen.getByText("seerr.approve"));
+    await waitFor(() => expect(mockApprove).toHaveBeenCalledWith(9));
+  });
+
+  it("asks Seerr nothing for someone who may not decide", async () => {
+    mockPermissions = Permission.REQUEST;
+    await renderOnMoviePage();
+
+    expect(screen.queryByText("seerr.approve")).toBeNull();
+    expect(mockMovieDetails).not.toHaveBeenCalled();
   });
 });

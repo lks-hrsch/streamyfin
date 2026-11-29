@@ -1,4 +1,5 @@
 import { Ionicons } from "@expo/vector-icons";
+import type { BaseItemDto } from "@jellyfin/sdk/lib/generated-client/models";
 import type React from "react";
 import { useCallback, useRef } from "react";
 import { useTranslation } from "react-i18next";
@@ -11,7 +12,10 @@ import {
 import { Text } from "@/components/common/Text";
 import { TVButton } from "@/components/tv";
 import { useScaledTVTypography } from "@/constants/TVTypography";
-import { useSeerrPendingRequest } from "@/hooks/useSeerrPendingRequest";
+import {
+  useSeerrDetailsToDecide,
+  useSeerrPendingRequest,
+} from "@/hooks/useSeerrPendingRequest";
 import { useTVFocusRestore } from "@/hooks/useTVFocusRestore";
 import type { MovieDetails, TvDetails } from "@/utils/seerr/types";
 
@@ -28,7 +32,8 @@ interface Props {
 /**
  * The TV's approve and decline for a request that waits, with who asked:
  * the phone's SeerrPendingRequest, for Seerr's page and a library series'
- * page alike. Nothing for anyone who may not decide, or when nothing waits.
+ * or movie's page alike. Nothing for anyone who may not decide, or when
+ * nothing waits.
  */
 export const TVSeerrPendingRequest: React.FC<Props> = ({
   details,
@@ -121,3 +126,13 @@ export const TVSeerrPendingRequest: React.FC<Props> = ({
     </View>
   );
 };
+
+/**
+ * The same on a library movie's page, which a Seerr card opens for a movie
+ * the library holds: a 4K request can still wait for it there.
+ */
+export const TVLibraryPendingRequest: React.FC<
+  Omit<Props, "details" | "onDecided"> & { item: BaseItemDto }
+> = ({ item, ...props }) => (
+  <TVSeerrPendingRequest details={useSeerrDetailsToDecide(item)} {...props} />
+);
