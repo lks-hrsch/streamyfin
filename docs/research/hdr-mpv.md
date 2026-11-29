@@ -378,13 +378,16 @@ Use AVPlayer for HDR content, mpv for everything else. This is what Swiftfin doe
 
 **What's implemented in Streamyfin:**
 
-1. **HDR Detection** (`MPVLayerRenderer.swift`)
-   - Reads `video-params/primaries` and `video-params/gamma` from mpv
-   - Detects HDR10 (bt.2020 + pq), HLG, Dolby Vision
+1. **HDR Detection** (`MPVLayerRenderer.swift`, `DisplayCriteriaPolicy.swift`)
+   - Reads `video-params/primaries`, `gamma` and `colormatrix` from mpv on the first video
+     reconfig (they are not complete at file-loaded)
+   - Detects HDR10 (pq), HLG, Dolby Vision (mpv's `dolbyvision` matrix), and SDR
 
-2. **AVDisplayCriteria** (`MpvPlayerView.swift`)
-   - Sets `preferredDisplayCriteria` on tvOS 17.0+ when HDR detected
-   - Creates CMFormatDescription with HDR color extensions
+2. **AVDisplayCriteria** (`DisplayCriteriaPolicy.swift`, used by `NativePlayerViewController.swift` and `MpvPlayerView.swift`)
+   - Sets `preferredDisplayCriteria` on tvOS 17.0+ for SDR and HDR alike, at the video's frame
+     rate (mpv's `container-fps`, then `estimated-vf-fps`)
+   - Creates CMFormatDescription with the colour extensions of the detected range
+   - See the `tvos-display-criteria-wait-for-first-video-reconfig` learned fact
 
 3. **target-colorspace-hint** (`MPVLayerRenderer.swift`)
    - Added `target-colorspace-hint=yes` for tvOS
