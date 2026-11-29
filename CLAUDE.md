@@ -120,7 +120,7 @@ TV platform:
 - `android-tv-modal-close-loses-focus` | a dismissed TV modal route leaves Android TV with nothing focused; the page must hand the focus back with requestTVFocus(). BlurView only tints there
 - `amlogic-fra-fires-before-real-framerate` | the vendor HDMI frame-rate adaptation switches on the codec's 30fps default, before MKV's real rate is known, and never corrects; app-side preferredDisplayModeId matching (matchRefreshRate setting) is the fix
 - `tv-preferred-focus-grabs-on-mount` | hasTVPreferredFocus takes the focus as the view enters the window, out of the tab bar too (tvOS when the bar lands on a tab, Android TV on every press that opens one); tab roots must not set it on mount, Home only once per session
-- `tvos-display-criteria-wait-for-first-video-reconfig` | at FILE_LOADED mpv's video-params has no primaries, so an HDR check there reads SDR and clears the criteria; detect on VIDEO_RECONFIG and ignore the final all-nil one
+- `tvos-display-criteria-wait-for-first-video-reconfig` | at FILE_LOADED mpv's video-params has no primaries, so an HDR check there reads SDR and clears the criteria; detect on VIDEO_RECONFIG and ignore the final all-nil one; criteria are always requested, tvOS's Match Content is the user's switch and there is no app setting
 
 Build and tooling:
 - `mac-catalyst-build` | Mac app = iOS target on Catalyst (opt-in); derived MPVKit slice, Apple Silicon only, own sandbox entitlements, per-pod fixes and why

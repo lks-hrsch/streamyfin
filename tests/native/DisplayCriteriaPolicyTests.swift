@@ -1,9 +1,21 @@
+import CoreMedia
 import Foundation
 
 @main
 enum DisplayCriteriaPolicyTests {
     typealias Policy = DisplayCriteriaPolicy
     typealias Detection = DisplayCriteriaPolicy.Detection
+    typealias Plan = DisplayCriteriaPolicy.Plan
+
+    static func extensionValue(_ range: HDRMode, _ key: CFString) -> String? {
+        guard let description = Policy.formatDescription(for: range) else { return nil }
+        return CMFormatDescriptionGetExtension(description, extensionKey: key) as? String
+    }
+
+    static func isFullRange(_ range: HDRMode) -> Bool? {
+        guard let description = Policy.formatDescription(for: range) else { return nil }
+        return CMFormatDescriptionGetExtension(description, extensionKey: kCMFormatDescriptionExtension_FullRangeVideo) as? Bool
+    }
 
     static func range(_ primaries: String?, _ gamma: String?, matrix: String? = nil) -> HDRMode? {
         Policy.dynamicRange(primaries: primaries, gamma: gamma, colorMatrix: matrix)
@@ -66,6 +78,35 @@ enum DisplayCriteriaPolicyTests {
         let sdrNoRate = Detection(mode: .sdr, fps: 0)
         expect(Policy.report(Detection(mode: .sdr, fps: 25), after: sdrNoRate), Detection(mode: .sdr, fps: 25), "rate arrives")
         expect(Policy.report(sdrNoRate, after: sdrNoRate), nil, "still no rate")
+
+        // SDR is asked for too: left alone, an Apple TV on Dolby Vision keeps SDR video in it.
+        expect(Policy.plan(range: .sdr, fps: 23.976), Plan(range: .sdr, refreshRate: Float(23.976)), "SDR at its rate")
+        expect(Policy.plan(range: .hlg, fps: 25), Plan(range: .hlg, refreshRate: 25), "HLG at its rate")
+        // Detection reports Dolby Vision only for mpv's dolbyvision matrix; it is asked for as HDR10.
+        expect(Policy.plan(range: .dolbyVision, fps: 23.976), Plan(range: .dolbyVision, refreshRate: Float(23.976)), "DV at its rate")
+        // Without a rate a range can still be asked for, at the 24 the players always sent...
+        expect(Policy.plan(range: .hdr10, fps: 0), Plan(range: .hdr10, refreshRate: 24), "HDR10 without a rate")
+        expect(Policy.plan(range: .hlg, fps: .nan), Plan(range: .hlg, refreshRate: 24), "HLG with a bad rate")
+        // ...but SDR has nothing to ask for, and a guessed 24 would put 25 fps video on judder.
+        expect(Policy.plan(range: .sdr, fps: 0), nil, "SDR without a rate")
+        expect(Policy.plan(range: .sdr, fps: -1), nil, "SDR with a negative rate")
+
+        expect(extensionValue(.sdr, kCMFormatDescriptionExtension_ColorPrimaries), kCMFormatDescriptionColorPrimaries_ITU_R_709_2 as String, "SDR primaries")
+        expect(extensionValue(.sdr, kCMFormatDescriptionExtension_TransferFunction), kCMFormatDescriptionTransferFunction_ITU_R_709_2 as String, "SDR transfer")
+        expect(extensionValue(.sdr, kCMFormatDescriptionExtension_YCbCrMatrix), kCMFormatDescriptionYCbCrMatrix_ITU_R_709_2 as String, "SDR matrix")
+        expect(extensionValue(.hdr10, kCMFormatDescriptionExtension_ColorPrimaries), kCMFormatDescriptionColorPrimaries_ITU_R_2020 as String, "HDR10 primaries")
+        expect(extensionValue(.hdr10, kCMFormatDescriptionExtension_TransferFunction), kCMFormatDescriptionTransferFunction_SMPTE_ST_2084_PQ as String, "HDR10 transfer")
+        expect(extensionValue(.hdr10, kCMFormatDescriptionExtension_YCbCrMatrix), kCMFormatDescriptionYCbCrMatrix_ITU_R_2020 as String, "HDR10 matrix")
+        expect(extensionValue(.hlg, kCMFormatDescriptionExtension_ColorPrimaries), kCMFormatDescriptionColorPrimaries_ITU_R_2020 as String, "HLG primaries")
+        expect(extensionValue(.hlg, kCMFormatDescriptionExtension_TransferFunction), kCMFormatDescriptionTransferFunction_ITU_R_2100_HLG as String, "HLG transfer")
+        expect(extensionValue(.hlg, kCMFormatDescriptionExtension_YCbCrMatrix), kCMFormatDescriptionYCbCrMatrix_ITU_R_2020 as String, "HLG matrix")
+        // Only SDR is limited range; the HDR descriptions always were full range.
+        expect(isFullRange(.sdr), false, "SDR range")
+        expect(isFullRange(.hdr10), true, "HDR10 range")
+        expect(isFullRange(.hlg), true, "HLG range")
+        expect(isFullRange(.dolbyVision), true, "DV range")
+        // Dolby Vision is asked for as its HDR10 base layer, as before.
+        expect(extensionValue(.dolbyVision, kCMFormatDescriptionExtension_TransferFunction), kCMFormatDescriptionTransferFunction_SMPTE_ST_2084_PQ as String, "DV transfer")
 
         print("DisplayCriteriaPolicyTests passed")
     }

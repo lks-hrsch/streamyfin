@@ -2,7 +2,7 @@
 
 **Date**: 2026-11-29
 **Category**: tv
-**Key files**: `modules/mpv-player/ios/MPVLayerRenderer.swift` (`detectHDRMode`), `modules/mpv-player/ios/DisplayCriteriaPolicy.swift`, `tests/native/DisplayCriteriaPolicyTests.swift`, `modules/mpv-player/src/displayCriteria.test.ts`
+**Key files**: `modules/mpv-player/ios/MPVLayerRenderer.swift` (`detectHDRMode`), `modules/mpv-player/ios/DisplayCriteriaPolicy.swift`, `modules/mpv-player/ios/NativePlayer/NativePlayerViewController.swift`, `modules/mpv-player/ios/MpvPlayerView.swift`, `tests/native/DisplayCriteriaPolicyTests.swift`, `modules/mpv-player/src/displayCriteria.test.ts`
 
 ## Detail
 
@@ -46,3 +46,29 @@ A sample, not a survey (five synthetic clips, one run each):
   event too, so it races the first decode the same way. Not observed on an Apple TV.
 - iOS already reads `video-params/h` at `VIDEO_RECONFIG` on device (`updateDeinterlace`),
   so reconfig is the proven moment for complete params.
+
+## What is asked for once the range is known
+
+Both tvOS players (the native one and the embedded `MpvPlayerView`, still reached through
+the `direct-player` fallbacks) go through `DisplayCriteriaPolicy.plan`, which always yields
+a request for a known video: SDR as a BT.709 description at its frame rate, HDR10, HLG and
+Dolby Vision (asked for as its HDR10 base layer) with theirs. There is no app setting for
+it. As far as we know `AVDisplayManager.preferredDisplayCriteria` only changes the display
+mode when the user turned on Match Content (Match Dynamic Range, Match Frame Rate) in tvOS
+Settings, so that setting is the user's switch, and an app toggle that defaults to off would
+hide the fix from the people who already enabled it. Not checked on a device.
+
+The rate is mpv's `container-fps`, then `estimated-vf-fps`, and not the server's
+`RealFrameRate` as on Android: the iOS `StreamConfigRecord` has no `contentFrameRate`, and
+the embedded view, which has no config record at all, needs a rate from mpv anyway. SDR with
+no rate asks for nothing. HDR with no rate asks for 24, so a rate that shows up later is a
+second request and the display may switch twice; accepted, the range matters more.
+
+The native controller asks only between `viewDidAppear` and `viewWillDisappear` (the stream
+starts before it is presented, so an early detection waits for `viewDidAppear`, and a late
+one must not set what the reset just cleared). The embedded view cannot reset in `deinit`
+(it has left its window by then), so it resets when it leaves the window, but only if it is
+still the view that set the criteria and only after a grace delay: `router.replace` mounts
+the next JS player before the old one is gone, and an unconditional reset would wipe what
+the new file's single report asked for. Whether tvOS honours the SDR description is
+unconfirmed without an Apple TV.
