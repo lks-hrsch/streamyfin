@@ -1,7 +1,10 @@
+import type { MediaStream } from "@jellyfin/sdk/lib/generated-client";
 import { act, render, waitFor } from "@testing-library/react-native";
 import type { NativePlayerEvents } from "@/modules/mpv-player";
 import type { makeApi } from "@/test-utils/jellyfinApi";
+import { clearMmkv } from "@/test-utils/mmkv";
 import { stubReactNative } from "@/test-utils/reactNative";
+import { getSeriesTrackMemory } from "@/utils/seriesTrackMemory";
 import { NativePlayerProvider, useNativePlayer } from "./NativePlayerProvider";
 
 jest.mock(
@@ -129,6 +132,8 @@ const mockNegotiation = {
   bitrate: undefined as number | undefined,
   /** Items whose stream negotiation fails. */
   failing: new Set<string>(),
+  /** The streams the negotiated media source lists, when a spec sets them. */
+  streams: undefined as MediaStream[] | undefined,
 };
 
 // The warm negotiates the next episode in the background; its import chain
@@ -185,6 +190,7 @@ jest.mock("@/utils/nativePlayer/buildNativePlayerConfig", () => ({
             ...(mockNegotiation.bitrate && {
               Bitrate: mockNegotiation.bitrate,
             }),
+            MediaStreams: mockNegotiation.streams,
           },
         },
         mediaSourceId: `source-${req.itemId}`,
@@ -225,7 +231,11 @@ const mockPlayback = {
   nextItem: mockNextEpisode,
   previousItem: null,
 };
-const mockSettings: { autoBitrateAdapt?: boolean } = {};
+const mockSettings: {
+  autoBitrateAdapt?: boolean;
+  rememberAudioSelections?: boolean;
+  rememberSubtitleSelections?: boolean;
+} = {};
 let mockEngine: "mpv" | "exoplayer" = "mpv";
 const mockDefaultPlaySettings = jest.fn(
   (item: { Id?: string }, ..._rest: unknown[]) => ({
@@ -352,9 +362,6 @@ jest.mock("@/utils/segments", () => {
     getSegmentsForItem: () => none,
   };
 });
-jest.mock("@/utils/seriesTrackMemory", () => ({
-  rememberSeriesTrack: () => undefined,
-}));
 jest.mock("@/utils/stillWatching", () => ({
   decideStillWatchingOnce: () => false,
   isStillWatchingDueAtEnd: () => false,
@@ -430,6 +437,14 @@ const open = async (itemId: string) => {
     }),
   );
 };
+
+/** The latest stream loaded: a swap loads into the player on screen. */
+const loaded = () =>
+  act(async () =>
+    mockNative.emit("onLoad", {
+      url: mockNative.loaded.at(-1) ?? mockNative.presented.at(-1) ?? "",
+    }),
+  );
 
 /** Holds every stream negotiation that starts from now on. */
 const holdNegotiations = () => {
@@ -511,6 +526,8 @@ beforeEach(() => {
   mockRemoteProgress.held = null;
   mockNegotiation.bitrate = undefined;
   mockNegotiation.failing.clear();
+  mockNegotiation.streams = undefined;
+  clearMmkv();
   api.mock.reset();
   api.mock.onAny().reply(200, {});
   log.logAndCaptureError.mockClear();
@@ -819,6 +836,83 @@ describe("an episode change under Auto", () => {
   });
 });
 
+// The native chrome reports every pick with its Jellyfin index; the series
+// memory takes it with the variant of the track, not only its language.
+describe("a track picked in the native chrome", () => {
+  const streams: MediaStream[] = [
+    { Type: "Audio", Index: 1, Language: "ger", Codec: "ac3" },
+    { Type: "Audio", Index: 2, Language: "eng", Codec: "eac3" },
+    { Type: "Subtitle", Index: 3, Language: "eng", Codec: "subrip" },
+    {
+      Type: "Subtitle",
+      Index: 4,
+      Language: "eng",
+      Codec: "subrip",
+      IsHearingImpaired: true,
+    },
+  ];
+
+  const pick = async (kind: "audio" | "subtitle", jellyfinIndex: number) => {
+    await act(async () =>
+      mockNative.emit("onTrackSelectionRequested", {
+        kind,
+        jellyfinIndex,
+        positionSec: 30,
+      }),
+    );
+    await settle();
+    // A pick that needs another stream is not heard again until it has loaded.
+    await loaded();
+  };
+
+  beforeEach(() => {
+    mockNegotiation.streams = streams;
+    mockSettings.rememberAudioSelections = true;
+    mockSettings.rememberSubtitleSelections = true;
+  });
+
+  afterEach(() => {
+    delete mockSettings.rememberAudioSelections;
+    delete mockSettings.rememberSubtitleSelections;
+  });
+
+  test("is remembered for the series with the variant of the track", async () => {
+    await mount();
+    await open("item-1");
+
+    await pick("audio", 2);
+    await pick("subtitle", 4);
+
+    expect(getSeriesTrackMemory("series-1")).toMatchObject({
+      audioLang: "eng",
+      audioTrack: { Language: "eng", Codec: "eac3" },
+      subtitleLang: "eng",
+      subtitleTrack: { Language: "eng", IsHearingImpaired: true },
+    });
+  });
+
+  test("replaces the variant of a subtitle with subtitles off", async () => {
+    await mount();
+    await open("item-1");
+
+    await pick("subtitle", 4);
+    await pick("subtitle", -1);
+
+    expect(getSeriesTrackMemory("series-1")?.subtitleLang).toBe("off");
+    expect(getSeriesTrackMemory("series-1")?.subtitleTrack).toBeUndefined();
+  });
+
+  test("is not remembered with the toggle off", async () => {
+    mockSettings.rememberSubtitleSelections = false;
+    await mount();
+    await open("item-1");
+
+    await pick("subtitle", 4);
+
+    expect(getSeriesTrackMemory("series-1")).toBeUndefined();
+  });
+});
+
 describe("a track change that needs another stream", () => {
   test("asks for it at the cap the stream plays at", async () => {
     await mount();
@@ -1020,13 +1114,6 @@ describe("Auto during playback", () => {
     await settle();
     await loaded();
   };
-  /** The latest stream loaded: a swap loads into the player on screen. */
-  const loaded = () =>
-    act(async () =>
-      mockNative.emit("onLoad", {
-        url: mockNative.loaded.at(-1) ?? mockNative.presented.at(-1) ?? "",
-      }),
-    );
   const playerState = (isLoading: boolean) =>
     act(async () =>
       mockNative.emit("onPlaybackStateChange", { isPlaying: true, isLoading }),
