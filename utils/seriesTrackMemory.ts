@@ -1,19 +1,27 @@
 import type { BaseItemDto } from "@jellyfin/sdk/lib/generated-client";
 import { writeInfoLog } from "@/utils/log";
 import { storage } from "@/utils/mmkv";
+import type { RankableTrack } from "@/utils/streamRanker";
 import type { TrackMenuRow } from "@/utils/subtitles/trackMenu";
 
 /**
  * Per-series audio/subtitle preference, written when a track is deliberately
  * picked inside the player and read by getDefaultPlaySettings when a fresh
  * session of the same series starts. Stored by language (not stream index)
- * because indexes differ between episode files.
+ * because indexes differ between episode files, plus the rankable fields of the
+ * track picked so a variant of the language (SDH, forced) survives too. Those
+ * are optional: records written before they existed, and builds that ignore
+ * them, keep working on the language alone.
  */
 export interface SeriesTrackMemory {
   /** ISO 639-2 code of the last audio track picked. */
   audioLang?: string;
+  /** What the track picked was, of the language in `audioLang`. */
+  audioTrack?: RankableTrack;
   /** ISO 639-2 code of the last subtitle picked, or "off" for subtitles off. */
   subtitleLang?: string;
+  /** What the subtitle picked was, of the language in `subtitleLang`. */
+  subtitleTrack?: RankableTrack;
   updatedAt: number;
 }
 
@@ -63,7 +71,7 @@ export interface RememberTrackSettings {
 export function rememberSeriesTrackFromRow(options: {
   item: BaseItemDto | null | undefined;
   kind: "audio" | "subtitle";
-  row: Pick<TrackMenuRow, "kind" | "language">;
+  row: Pick<TrackMenuRow, "kind" | "language" | "rankable">;
   settings: RememberTrackSettings | null | undefined;
 }): void {
   const { item, kind, row, settings } = options;
@@ -99,17 +107,31 @@ export function rememberSeriesTrackFromRow(options: {
   rememberSeriesTrack(
     item.SeriesId,
     kind === "audio"
-      ? { audioLang: row.language }
-      : { subtitleLang: row.language },
+      ? { audioLang: row.language, audioTrack: row.rankable }
+      : { subtitleLang: row.language, subtitleTrack: row.rankable },
   );
 }
 
 export function rememberSeriesTrack(
   seriesId: string,
-  patch: { audioLang?: string; subtitleLang?: string },
+  patch: {
+    audioLang?: string;
+    audioTrack?: RankableTrack;
+    subtitleLang?: string;
+    subtitleTrack?: RankableTrack;
+  },
 ): void {
   const all = readAll();
-  all[seriesId] = { ...all[seriesId], ...patch, updatedAt: Date.now() };
+  const next = { ...all[seriesId], ...patch, updatedAt: Date.now() };
+  // A language written without its rankable track (a pick of a track with
+  // none, or subtitles off) replaces the pair, or the old track would outlive it.
+  if (patch.audioLang !== undefined && !patch.audioTrack) {
+    next.audioTrack = undefined;
+  }
+  if (patch.subtitleLang !== undefined && !patch.subtitleTrack) {
+    next.subtitleTrack = undefined;
+  }
+  all[seriesId] = next;
   const ids = Object.keys(all);
   if (ids.length > MAX_SERIES) {
     const oldest = ids

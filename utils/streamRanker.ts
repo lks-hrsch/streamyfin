@@ -261,4 +261,23 @@ class StreamRanker {
   }
 }
 
+/**
+ * The fields of a track the rankers read, kept so a pick can be ranked against
+ * another episode's tracks later (the series memory stores it). Not
+ * `subtitleTrackIdentity`, which is a language and the forced flag for the
+ * mute automation's "same track" check and is not enough to rank on.
+ */
+export type RankableTrack = Pick<
+  MediaStream,
+  "Language" | "Codec" | "DisplayTitle" | "IsForced" | "IsHearingImpaired"
+>;
+
+export const rankableTrack = (stream: MediaStream): RankableTrack => ({
+  Language: stream.Language,
+  Codec: stream.Codec,
+  DisplayTitle: stream.DisplayTitle,
+  IsForced: stream.IsForced,
+  IsHearingImpaired: stream.IsHearingImpaired,
+});
+
 export { AudioStreamRanker, StreamRanker, SubtitleStreamRanker };
