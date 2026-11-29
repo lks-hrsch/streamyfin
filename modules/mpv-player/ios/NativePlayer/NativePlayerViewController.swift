@@ -40,9 +40,6 @@ final class NativePlayerViewController: UIViewController {
 	/// Decides whether the current clickpad pan is a swipe at all, or the
 	/// thumb resting, settling or making a press (see TVRemotePanGate).
 	private var remotePan = TVRemotePanGate()
-	/// Set by pressesBegan when a Play/Pause press's own roll armed the scrub
-	/// in progress; handlePlayPausePress takes the scrub back at the release.
-	private var playPauseTakesBackScrub = false
 	/// All transport recognizers — disabled while the options panel is open
 	/// so SwiftUI focus owns the remote (a recognizer that fires on .select
 	/// would otherwise eat the press before the focused Button gets it).
@@ -623,12 +620,7 @@ final class NativePlayerViewController: UIViewController {
 	}
 
 	@objc private func handlePlayPausePress() {
-		if playPauseTakesBackScrub {
-			// The scrub was this press's own roll (pressesBegan): it pauses or
-			// plays from where playback stood before it, and seeks nowhere.
-			playPauseTakesBackScrub = false
-			viewModel.takeBackScrubForPlayPause()
-		} else if viewModel.isScrubbing {
+		if viewModel.isScrubbing {
 			// An armed scrub outranks an active segment: a scrub armed inside
 			// an intro must commit its target, not skip the intro.
 			// Play/Pause on an armed scrub means "jump there and play" even
@@ -698,51 +690,42 @@ final class NativePlayerViewController: UIViewController {
 	// Select/Play to commit, Menu to abandon — viewModel.beginScrub already
 	// pauses, endScrub seeks and resumes)
 
-	/// Every press the thumb makes (isThumbPress) reaches the gate before its
-	/// recognizer acts on the release: a pan the thumb made while pressing
-	/// stops there, and a scrub it armed a moment before is cancelled, so
-	/// Play/Pause pauses where the video was instead of committing that
-	/// scrub. super keeps the responder chain as it was.
+	/// Every press the thumb makes (isThumbPress) reaches the gate as it goes
+	/// down, before its recognizer acts on the release: the pan in progress
+	/// stops there, so the click's roll does not move a scrub the press then
+	/// commits. super keeps the responder chain as it was.
 	override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
-		guard Self.isThumbPress(presses) else {
-			super.pressesBegan(presses, with: event)
-			return
-		}
-		playPauseTakesBackScrub = false
-		switch remotePan.pressBegan(at: CACurrentMediaTime()) {
-		case .cancelScrub:
-			TVFocusLog.log.info("remote pan: scrub armed by the press's own roll, cancelled")
-			guard viewModel.isScrubbing else { break }
-			if presses.contains(where: { $0.type == .playPause }) {
-				// Taken back at the release instead (handlePlayPausePress):
-				// cancelled now, its resume would race the press's own toggle.
-				playPauseTakesBackScrub = true
-			} else {
-				viewModel.cancelScrub()
+		if Self.isThumbPress(presses) {
+			switch remotePan.pressBegan(at: CACurrentMediaTime()) {
+			case .nothing:
+				break
+			case .pan(let travel):
+				TVFocusLog.log.info(
+					"remote pan: stopped by a press inside the dead zone, \(travel.logDescription, privacy: .public)")
+			case .scrub(let armedMillisecondsAgo?):
+				TVFocusLog.log.info(
+					"remote pan: stopped by a press \(armedMillisecondsAgo, format: .fixed(precision: 0), privacy: .public) ms after it armed the scrub")
+			case .scrub(nil):
+				TVFocusLog.log.info("remote pan: stopped by a press while moving a scrub armed earlier")
 			}
-		case .stopPan:
-			TVFocusLog.log.info("remote pan: stopped by a press")
-		case .none:
-			break
 		}
 		super.pressesBegan(presses, with: event)
 	}
 
 	override func pressesEnded(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
-		if Self.isThumbPress(presses) { remotePan.pressEnded(at: CACurrentMediaTime()) }
+		if Self.isThumbPress(presses) { remotePan.pressEnded() }
 		super.pressesEnded(presses, with: event)
 	}
 
 	/// A press a recognizer took ends here instead of in pressesEnded.
 	override func pressesCancelled(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
-		if Self.isThumbPress(presses) { remotePan.pressEnded(at: CACurrentMediaTime()) }
+		if Self.isThumbPress(presses) { remotePan.pressEnded() }
 		super.pressesCancelled(presses, with: event)
 	}
 
 	/// The presses the thumb on the clickpad makes, or makes while resting
-	/// there: its click and edges, and Play/Pause. Menu is none of them: a
-	/// scrub armed just before it is the user's to abandon (handleMenuPress),
-	/// and taking it back here would leave Menu to ask about leaving instead.
+	/// there: its click and edges, and Play/Pause. Menu is none of them: it
+	/// abandons a scrub itself (handleMenuPress).
 	private static let thumbPressTypes: Set<UIPress.PressType> = [
 		.select, .playPause, .upArrow, .downArrow, .leftArrow, .rightArrow,
 	]
@@ -751,67 +734,61 @@ final class NativePlayerViewController: UIViewController {
 		presses.contains { thumbPressTypes.contains($0.type) }
 	}
 
-	private var canScrub: Bool {
-		viewModel.isReadyToSeek && viewModel.duration > 0 && viewModel.errorMessage == nil
-	}
-
 	@objc private func handlePan(_ gesture: UIPanGestureRecognizer) {
+		let now = CACurrentMediaTime()
 		switch gesture.state {
 		case .began:
 			// The recognizer's own start travel is dropped, as it always was;
 			// the gate counts its dead zone from here.
 			gesture.setTranslation(.zero, in: view)
-			if !remotePan.begin(at: CACurrentMediaTime(), scrubArmed: viewModel.isScrubbing) {
-				TVFocusLog.log.info("remote pan: ignored, it began under or right after a press")
-			} else if viewModel.isScrubbing, !canScrub {
-				remotePan.refuseScrub()
+			if !remotePan.begin(scrubArmed: viewModel.isScrubbing, at: now) {
+				TVFocusLog.log.info("remote pan: began under a press, ignored")
 			}
 		case .changed:
 			let translation = gesture.translation(in: view)
 			gesture.setTranslation(.zero, in: view)
+			let canScrub = viewModel.isReadyToSeek && viewModel.duration > 0
+				&& viewModel.errorMessage == nil
 			let action = remotePan.move(
-				dx: Double(translation.x), dy: Double(translation.y), at: CACurrentMediaTime())
-			apply(action, velocity: Double(gesture.velocity(in: view).x))
+				dx: Double(translation.x), dy: Double(translation.y),
+				velocity: Double(gesture.velocity(in: view).x), canScrub: canScrub, at: now)
+			apply(action)
 		case .ended, .cancelled, .failed:
 			// Lifting the finger keeps the scrub armed; consecutive pans
 			// accumulate from the armed position.
-			remotePan.end()
+			if let travel = remotePan.end(at: now) {
+				TVFocusLog.log.info(
+					"remote pan: lifted inside the dead zone, \(travel.logDescription, privacy: .public)")
+			}
 		default:
 			break
 		}
 	}
 
-	private func apply(_ action: TVRemotePanGate.Action, velocity: Double) {
+	private func apply(_ action: TVRemotePanGate.Action) {
 		switch action {
 		case .none:
 			break
-		case .showControls:
+		case .showControls(let travel):
 			// A predominantly-vertical swipe never scrubs — it summons the
 			// chrome (focus mode) instead.
-			TVFocusLog.log.info("remote pan: vertical swipe, chrome summoned")
+			TVFocusLog.log.info(
+				"remote pan: vertical swipe, chrome summoned, \(travel.logDescription, privacy: .public)")
 			if viewModel.errorMessage == nil {
 				viewModel.showControls()
 			}
-		case .beginScrub(let points):
+		case .beginScrub(let seconds, let travel):
 			// Horizontal swipe with the chrome hidden arms a scrub, which the
 			// swipe's travel so far moves at once.
-			guard canScrub else {
-				remotePan.refuseScrub()
-				return
+			TVFocusLog.log.info(
+				"remote pan: horizontal swipe, scrub armed, \(travel.logDescription, privacy: .public), moves \(seconds, format: .fixed(precision: 1), privacy: .public) s")
+			if !viewModel.isScrubbing {
+				viewModel.beginScrub()
 			}
-			TVFocusLog.log.info("remote pan: horizontal swipe, scrub armed")
-			viewModel.beginScrub()
-			moveScrub(points: points, velocity: velocity)
-		case .moveScrub(let points):
-			moveScrub(points: points, velocity: velocity)
+			nudgeScrub(by: seconds)
+		case .moveScrub(let seconds):
+			nudgeScrub(by: seconds)
 		}
-	}
-
-	private func moveScrub(points: Double, velocity: Double) {
-		guard viewModel.duration > 0 else { return }
-		let seconds = TVRemotePanGate.scrubSeconds(points: points, velocity: velocity)
-		viewModel.updateScrub(
-			fraction: (viewModel.scrubPosition + seconds) / viewModel.duration)
 	}
 
 	private func nudgeScrub(by delta: Double) {

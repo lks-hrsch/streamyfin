@@ -3,10 +3,13 @@ import Foundation
 /// The Apple TV player's clickpad pan. Pausing used to scrub: the thumb that
 /// rests on the clickpad and rolls as it clicks armed a scrub (which pauses),
 /// moved its target, and the very press meant to pause committed it, so the
-/// video jumped and played on. These cases drive TVRemotePanGate through a
-/// stand-in for NativePlayerViewController's press handlers.
+/// video jumped and played on. NativePlayerViewController feeds TVRemotePanGate
+/// the pan and the thumb's presses and carries out what it answers, so these
+/// cases check the answers themselves: a pan the gate never answers
+/// `.beginScrub` leaves no scrub for Play/Pause or Select to commit.
 @main
 enum TVRemotePanGateTests {
+    typealias Gate = TVRemotePanGate
     static var failures = 0
 
     static func expect(_ condition: Bool, _ message: @autoclosure () -> String) {
@@ -16,124 +19,64 @@ enum TVRemotePanGateTests {
         }
     }
 
-    enum Button { case select, playPause, left, right }
+    /// One case: a failed guard returns from it alone, not from the rest.
+    static func scenario(_ body: () -> Void) { body() }
 
-    /// The parts of NativePlayerViewController and PlayerViewModel a pan or a
-    /// press reaches, with the engine reduced to a position and a pause flag.
-    /// Kept to the scrub branches of handleSelectPress, handlePlayPausePress
-    /// and handleLeft/RightPress, pressesBegan, and the view model's
-    /// beginScrub, endScrub, cancelScrub and takeBackScrubForPlayPause; a
-    /// change there has to be mirrored here.
-    ///
-    /// `paused` is the engine; `reportedPaused` is engine.isPaused(), which
-    /// follows mpv's pause event and so lags a play or pause. Events arrive
-    /// while time passes between a touch, a slide or a press, not within one
-    /// click, which is about the round trip the audio session can take.
-    struct Player {
-        var position = 600.0
-        let duration = 3600.0
-        var paused = false
-        var reportedPaused = false
-        var controlsVisible = false
-        var scrubbing = false
-        var scrubPosition = 0.0
-        var wasPlayingBeforeScrub = false
-        var playPauseTakesBackScrub = false
-        var readyToSeek = true
-        var gate = TVRemotePanGate()
+    static func close(_ a: Double, _ b: Double) -> Bool { abs(a - b) < 0.000001 }
 
-        private mutating func deliverEngineEvents() {
-            reportedPaused = paused
+    static func close(_ a: Gate.Travel?, _ b: Gate.Travel) -> Bool {
+        guard let a else { return false }
+        return close(a.x, b.x) && close(a.y, b.y) && close(a.peak, b.peak) && close(a.milliseconds, b.milliseconds)
+    }
+
+    /// The calls handlePan and the press overrides make, with what the gate
+    /// answered kept for the checks.
+    struct Remote {
+        var gate = Gate()
+        var actions: [Gate.Action] = []
+
+        @discardableResult
+        mutating func touch(at time: Double, scrubArmed: Bool = false) -> Bool {
+            gate.begin(scrubArmed: scrubArmed, at: time)
         }
 
-        mutating func touch(at time: Double) {
-            deliverEngineEvents()
-            gate.begin(at: time, scrubArmed: scrubbing)
-            if scrubbing, !readyToSeek { gate.refuseScrub() }
+        @discardableResult
+        mutating func slide(dx: Double, dy: Double = 0, velocity: Double = 600, canScrub: Bool = true, at time: Double) -> Gate.Action {
+            let action = gate.move(dx: dx, dy: dy, velocity: velocity, canScrub: canScrub, at: time)
+            actions.append(action)
+            return action
         }
 
-        mutating func slide(dx: Double, dy: Double = 0, at time: Double, velocity: Double = 600) {
-            deliverEngineEvents()
-            switch gate.move(dx: dx, dy: dy, at: time) {
-            case .none:
-                break
-            case .showControls:
-                controlsVisible = true
-            case .beginScrub(let points):
-                guard readyToSeek else {
-                    gate.refuseScrub()
-                    return
-                }
-                scrubbing = true
-                scrubPosition = position
-                wasPlayingBeforeScrub = !paused
-                paused = true
-                moveScrub(points: points, velocity: velocity)
-            case .moveScrub(let points):
-                moveScrub(points: points, velocity: velocity)
-            }
+        @discardableResult
+        mutating func lift(at time: Double) -> Gate.Travel? {
+            gate.end(at: time)
         }
 
-        private mutating func moveScrub(points: Double, velocity: Double) {
-            let seconds = TVRemotePanGate.scrubSeconds(points: points, velocity: velocity)
-            scrubPosition = min(max(scrubPosition + seconds, 0), duration)
+        mutating func pressDown(at time: Double) -> Gate.Stopped {
+            gate.pressBegan(at: time)
         }
 
-        mutating func lift() {
-            gate.end()
+        mutating func pressUp() {
+            gate.pressEnded()
         }
 
-        mutating func pressDown(_ button: Button, at time: Double) {
-            deliverEngineEvents()
-            playPauseTakesBackScrub = false
-            if gate.pressBegan(at: time) == .cancelScrub, scrubbing {
-                if button == .playPause {
-                    playPauseTakesBackScrub = true
-                } else {
-                    scrubbing = false
-                    if wasPlayingBeforeScrub { paused = false }
-                }
-            }
+        var armedScrub: Bool {
+            actions.contains { if case .beginScrub = $0 { return true } else { return false } }
         }
 
-        mutating func pressUp(_ button: Button, at time: Double) {
-            gate.pressEnded(at: time)
-            switch button {
-            case .select:
-                if scrubbing { endScrub() } else { controlsVisible = true }
-            case .playPause:
-                if playPauseTakesBackScrub {
-                    playPauseTakesBackScrub = false
-                    scrubbing = false
-                    if !wasPlayingBeforeScrub { paused = false }
-                } else if scrubbing {
-                    endScrub()
-                    if reportedPaused { paused = false }
-                } else {
-                    paused = !reportedPaused
-                }
-            case .left:
-                if scrubbing { scrubPosition -= 10 } else { position -= 10 }
-            case .right:
-                if scrubbing { scrubPosition += 30 } else { position += 30 }
-            }
+        var summonedChrome: Bool {
+            actions.contains { if case .showControls = $0 { return true } else { return false } }
         }
 
-        mutating func press(_ button: Button, at time: Double) {
-            pressDown(button, at: time)
-            pressUp(button, at: time + 0.1)
-        }
-
-        private mutating func endScrub() {
-            position = scrubPosition
-            scrubbing = false
-            if wasPlayingBeforeScrub { paused = false }
+        var didAnything: Bool {
+            actions.contains { $0 != .none }
         }
     }
 
     static func main() {
         pausingWithTheThumbOnTheClickpad()
-        deliberateScrubbing()
+        swiping()
+        logLines()
 
         if failures > 0 {
             print("TVRemotePanGate: \(failures) failed")
@@ -142,285 +85,269 @@ enum TVRemotePanGateTests {
         print("TVRemotePanGate tests passed")
     }
 
-    // MARK: - The report: pausing must not move the position
+    // MARK: - The report: a thumb resting or clicking arms no scrub
 
     static func pausingWithTheThumbOnTheClickpad() {
-        do {
+        scenario {
             // The thumb rests on the clickpad and drifts a little, then stays,
-            // and Play/Pause comes later, past the press guard: only the dead
-            // zone keeps the drift from arming a scrub the press would commit.
-            var player = Player()
-            player.touch(at: 0)
-            player.slide(dx: 14, dy: 3, at: 0.02, velocity: 700)
-            player.slide(dx: 12, dy: -2, at: 0.04, velocity: 600)
-            player.slide(dx: 10, dy: 1, at: 0.06, velocity: 500)
-            player.press(.playPause, at: 0.6)
-            player.lift()
-            expect(player.paused, "drift then Play/Pause: playback is paused")
-            expect(!player.scrubbing, "drift then Play/Pause: no scrub is left armed")
-            expect(player.position == 600, "drift then Play/Pause: stays at 600, got \(player.position)")
+            // and Play/Pause comes a while later. Only the dead zone keeps the
+            // drift from arming a scrub the press would commit.
+            var remote = Remote()
+            remote.touch(at: 0)
+            remote.slide(dx: 14, dy: 3, velocity: 700, at: 0.02)
+            remote.slide(dx: 12, dy: -2, velocity: 600, at: 0.04)
+            remote.slide(dx: 10, dy: 1, velocity: 500, at: 0.06)
+            let stopped = remote.pressDown(at: 0.6)
+            remote.pressUp()
+            remote.lift(at: 0.8)
+            expect(!remote.didAnything, "drift then Play/Pause: the pan does nothing, got \(remote.actions)")
+            guard case .pan(let travel) = stopped else {
+                return expect(false, "drift then Play/Pause: the press stops the pan, got \(stopped)")
+            }
+            expect(close(travel, Gate.Travel(x: 36, y: 2, peak: 36, milliseconds: 600)),
+                   "drift then Play/Pause: stopped 36 pt in after 600 ms, got \(travel)")
         }
-        do {
+        scenario {
+            // The same drift, but the thumb lifts before Play/Pause, which sits
+            // below the clickpad (Lukas's review of #60: the take-back missed
+            // this order). Nothing is armed, so there is nothing to commit.
+            var remote = Remote()
+            remote.touch(at: 0)
+            remote.slide(dx: 14, dy: 3, velocity: 700, at: 0.02)
+            remote.slide(dx: 12, dy: -2, velocity: 600, at: 0.04)
+            remote.slide(dx: 10, dy: 1, velocity: 500, at: 0.06)
+            let lifted = remote.lift(at: 0.1)
+            let stopped = remote.pressDown(at: 0.22)
+            remote.pressUp()
+            expect(!remote.didAnything, "drift, lift, then Play/Pause: the pan does nothing, got \(remote.actions)")
+            expect(close(lifted, Gate.Travel(x: 36, y: 2, peak: 36, milliseconds: 100)),
+                   "drift, lift, then Play/Pause: the lift reports 36 pt in 100 ms, got \(String(describing: lifted))")
+            expect(stopped == .nothing, "drift, lift, then Play/Pause: no pan left to stop, got \(stopped)")
+        }
+        scenario {
             // Clicking the centre with the thumb on it: the pad rolls as the
-            // switch goes down and again while it is held.
-            var player = Player()
-            player.touch(at: 0)
-            player.slide(dx: 30, dy: 8, at: 0.03, velocity: 2_500)
-            player.slide(dx: 25, dy: 6, at: 0.05, velocity: 2_500)
-            player.pressDown(.select, at: 0.08)
-            player.slide(dx: 40, dy: 10, at: 0.1, velocity: 3_000)
-            player.slide(dx: 30, dy: 5, at: 0.12, velocity: 3_000)
-            player.pressUp(.select, at: 0.18)
-            player.lift()
-            expect(!player.scrubbing, "rolling click: no scrub is armed")
-            expect(player.position == 600, "rolling click: stays at 600, got \(player.position)")
-            expect(!player.paused, "rolling click: Select summons the chrome without pausing")
-            expect(player.controlsVisible, "rolling click: Select summons the chrome")
+            // switch goes down and again while it is held. The press stops the
+            // pan, so the roll while it is down counts for nothing.
+            var remote = Remote()
+            remote.touch(at: 0)
+            remote.slide(dx: 30, dy: 8, velocity: 2_500, at: 0.03)
+            remote.slide(dx: 25, dy: 6, velocity: 2_500, at: 0.05)
+            let stopped = remote.pressDown(at: 0.08)
+            remote.slide(dx: 40, dy: 10, velocity: 3_000, at: 0.1)
+            remote.slide(dx: 30, dy: 5, velocity: 3_000, at: 0.12)
+            remote.pressUp()
+            remote.slide(dx: 20, velocity: 1_000, at: 0.2)
+            remote.lift(at: 0.25)
+            expect(!remote.didAnything, "rolling click: the pan does nothing, got \(remote.actions)")
+            guard case .pan(let travel) = stopped else {
+                return expect(false, "rolling click: the press stops the pan, got \(stopped)")
+            }
+            expect(close(travel.x, 55), "rolling click: stopped 55 pt in, got \(travel.x)")
         }
-        do {
-            // A hard click rolls past the dead zone before the switch goes
-            // down: the scrub it armed is the click, not a scrub.
-            var player = Player()
-            player.touch(at: 0)
-            player.slide(dx: 70, dy: 10, at: 0.02, velocity: 3_500)
-            player.slide(dx: 60, dy: 8, at: 0.04, velocity: 3_500)
-            player.slide(dx: 40, dy: 4, at: 0.06, velocity: 3_000)
-            player.pressDown(.playPause, at: 0.1)
-            player.slide(dx: 30, at: 0.12, velocity: 3_000)
-            player.pressUp(.playPause, at: 0.2)
-            player.lift()
-            expect(player.paused, "hard click then Play/Pause: playback is paused")
-            expect(!player.scrubbing, "hard click then Play/Pause: no scrub is left armed")
-            expect(player.position == 600, "hard click then Play/Pause: stays at 600, got \(player.position)")
+        scenario {
+            // The pan begins only once the switch is down: it is that press's
+            // roll, however far it goes.
+            var remote = Remote()
+            _ = remote.pressDown(at: 0)
+            let began = remote.touch(at: 0.02)
+            remote.slide(dx: 70, dy: 10, velocity: 3_500, at: 0.04)
+            remote.slide(dx: 60, dy: 8, velocity: 3_500, at: 0.06)
+            remote.slide(dx: 40, dy: 4, velocity: 3_000, at: 0.08)
+            remote.pressUp()
+            remote.lift(at: 0.15)
+            expect(!began, "pan under a press: the gate refuses it")
+            expect(!remote.didAnything, "pan under a press: it does nothing, got \(remote.actions)")
         }
-        do {
-            // The same click with nothing reaching the player during it: mpv
-            // has not reported a resume by the release. Taking the scrub back
-            // at the press's start and toggling from engine.isPaused() at its
-            // release played on (Lukas's review of #60); decided at the
-            // release from the state before the scrub, it pauses.
-            var player = Player()
-            player.touch(at: 0)
-            player.slide(dx: 70, dy: 10, at: 0.02, velocity: 3_500)
-            player.slide(dx: 60, dy: 8, at: 0.04, velocity: 3_500)
-            player.slide(dx: 40, dy: 4, at: 0.06, velocity: 3_000)
-            player.press(.playPause, at: 0.1)
-            player.lift()
-            expect(player.paused, "hard click, resume not yet reported: playback is paused")
-            expect(!player.scrubbing, "hard click, resume not yet reported: no scrub is left armed")
-            expect(player.position == 600, "hard click, resume not yet reported: stays at 600, got \(player.position)")
-        }
-        do {
-            // The same hard click on a paused video: Play/Pause plays it, from
-            // where it was, and the roll's scrub is gone.
-            var player = Player()
-            player.paused = true
-            player.touch(at: 0)
-            player.slide(dx: 70, dy: 10, at: 0.02, velocity: 3_500)
-            player.slide(dx: 60, dy: 8, at: 0.04, velocity: 3_500)
-            player.pressDown(.playPause, at: 0.1)
-            player.pressUp(.playPause, at: 0.2)
-            player.lift()
-            expect(!player.paused, "hard click on a paused video: Play/Pause plays")
-            expect(!player.scrubbing, "hard click on a paused video: no scrub is left armed")
-            expect(player.position == 600, "hard click on a paused video: stays at 600, got \(player.position)")
-        }
-        do {
-            // Pausing first, then the thumb settles back on the clickpad.
-            var player = Player()
-            player.press(.playPause, at: 0)
-            player.touch(at: 0.15)
-            player.slide(dx: 80, at: 0.17, velocity: 1_500)
-            player.slide(dx: 80, at: 0.19, velocity: 1_500)
-            player.lift()
-            expect(player.paused, "settling after Play/Pause: still paused")
-            expect(!player.scrubbing, "settling after Play/Pause: no scrub is armed")
-            expect(player.position == 600, "settling after Play/Pause: stays at 600, got \(player.position)")
-        }
-        do {
+        scenario {
             // A thumb resting on the clickpad while watching trembles back and
             // forth; that never adds up to a swipe.
-            var player = Player()
-            player.touch(at: 0)
+            var remote = Remote()
+            remote.touch(at: 0)
             for step in 0..<40 {
                 let sign: Double = step.isMultiple(of: 2) ? 1 : -1
-                player.slide(dx: 45 * sign, dy: 5 * sign, at: Double(step) * 0.05)
+                remote.slide(dx: 45 * sign, dy: 5 * sign, at: Double(step) * 0.05)
             }
-            player.lift()
-            expect(!player.scrubbing, "trembling thumb: no scrub is armed")
-            expect(!player.paused, "trembling thumb: playback goes on")
-            expect(!player.controlsVisible, "trembling thumb: the chrome stays hidden")
+            let lifted = remote.lift(at: 2)
+            expect(!remote.didAnything, "trembling thumb: the pan does nothing, got \(remote.actions.filter { $0 != .none })")
+            expect(close(lifted, Gate.Travel(x: 0, y: 0, peak: 45, milliseconds: 2_000)),
+                   "trembling thumb: the lift reports a 45 pt peak, got \(String(describing: lifted))")
         }
-        do {
-            // Second-generation remote: the thumb slides to the ring's edge and
-            // clicks it. That is a skip, not a scrub.
-            var player = Player()
-            player.touch(at: 0)
-            for step in 1...6 {
-                player.slide(dx: 60, dy: 5, at: Double(step) * 0.02, velocity: 3_000)
-            }
-            player.press(.right, at: 0.2)
-            player.lift()
-            expect(!player.scrubbing, "ring click after a slide: no scrub is left armed")
-            expect(!player.paused, "ring click after a slide: playback goes on")
-            expect(player.position == 630, "ring click after a slide: skips to 630, got \(player.position)")
+        scenario {
+            // Pausing first, then the thumb settles back on the clickpad.
+            var remote = Remote()
+            _ = remote.pressDown(at: 0)
+            remote.pressUp()
+            remote.touch(at: 0.15)
+            remote.slide(dx: 30, velocity: 1_500, at: 0.17)
+            remote.slide(dx: 25, velocity: 1_500, at: 0.19)
+            remote.lift(at: 0.3)
+            expect(!remote.didAnything, "settling after Play/Pause: the pan does nothing, got \(remote.actions)")
         }
     }
 
-    // MARK: - Deliberate scrubbing works as before
+    // MARK: - Swipes scrub as before
 
-    static func deliberateScrubbing() {
-        do {
-            // A clear swipe arms the scrub and moves the target; Select, after
-            // a look at the preview, commits it and playback resumes.
-            var player = Player()
-            player.touch(at: 0)
-            for step in 1...10 {
-                player.slide(dx: 50, dy: 3, at: Double(step) * 0.03, velocity: 1_200)
+    static func swiping() {
+        scenario {
+            // A swipe arms the scrub where it crosses the dead zone and moves
+            // it by what its steps add up to; further steps move it at once.
+            var remote = Remote()
+            remote.touch(at: 0)
+            let first = remote.slide(dx: 50, dy: 3, velocity: 1_200, at: 0.03)
+            let crossing = remote.slide(dx: 50, dy: 3, velocity: 1_200, at: 0.06)
+            let next = remote.slide(dx: 50, velocity: 1_200, at: 0.09)
+            let step = Gate.scrubSeconds(points: 50, velocity: 1_200)
+            expect(first == .none, "swipe right: nothing inside the dead zone, got \(first)")
+            guard case .beginScrub(let seconds, let travel) = crossing else {
+                return expect(false, "swipe right: arms the scrub at 100 pt, got \(crossing)")
             }
-            player.lift()
-            expect(player.scrubbing, "swipe right: a scrub is armed")
-            expect(player.paused, "swipe right: playback pauses while scrubbing")
-            expect(player.scrubPosition > 620, "swipe right: the target moves forward, got \(player.scrubPosition)")
-            let target = player.scrubPosition
-            player.press(.select, at: 1.2)
-            expect(!player.scrubbing, "swipe right then Select: the scrub is committed")
-            expect(player.position == target, "swipe right then Select: seeks to \(target), got \(player.position)")
-            expect(!player.paused, "swipe right then Select: playback resumes")
+            expect(close(seconds, 2 * step), "swipe right: moves by both steps, \(2 * step) s, got \(seconds)")
+            expect(close(travel, Gate.Travel(x: 100, y: 6, peak: 100, milliseconds: 60)),
+                   "swipe right: logs 100 pt in 60 ms, got \(travel)")
+            expect(next == .moveScrub(seconds: step), "swipe right: the next step moves the scrub, got \(next)")
         }
-        do {
-            var player = Player()
-            player.touch(at: 0)
-            for step in 1...10 {
-                player.slide(dx: -50, dy: -3, at: Double(step) * 0.03, velocity: 1_200)
+        scenario {
+            // Each step of the dead zone counts at its own velocity (Lukas's
+            // review of #60): a crawl that ends in a flick moves what the steps
+            // add up to, about 9.5 s, not 105 pt at the flick's rate (32.5 s).
+            var remote = Remote()
+            remote.touch(at: 0)
+            var expected = 0.0
+            for step in 1...9 {
+                remote.slide(dx: 10, velocity: 200, at: Double(step) * 0.05)
+                expected += Gate.scrubSeconds(points: 10, velocity: 200)
             }
-            player.lift()
-            expect(player.scrubbing, "swipe left: a scrub is armed")
-            expect(player.scrubPosition < 580, "swipe left: the target moves back, got \(player.scrubPosition)")
-            player.press(.playPause, at: 1.5)
-            expect(player.position < 580, "swipe left then Play/Pause: seeks back, got \(player.position)")
-            expect(!player.paused, "swipe left then Play/Pause: playback resumes")
+            let crossing = remote.slide(dx: 15, velocity: 3_000, at: 0.5)
+            expected += Gate.scrubSeconds(points: 15, velocity: 3_000)
+            guard case .beginScrub(let seconds, _) = crossing else {
+                return expect(false, "crawl then flick: arms the scrub, got \(crossing)")
+            }
+            expect(close(seconds, expected), "crawl then flick: moves \(expected) s, got \(seconds)")
+            expect(seconds < 10, "crawl then flick: under 10 s, got \(seconds)")
         }
-        do {
+        scenario {
+            var remote = Remote()
+            remote.touch(at: 0)
+            for step in 1...3 {
+                remote.slide(dx: -50, dy: -3, velocity: -1_200, at: Double(step) * 0.03)
+            }
+            guard case .beginScrub(let seconds, _) = remote.actions[1] else {
+                return expect(false, "swipe left: arms the scrub, got \(remote.actions)")
+            }
+            expect(seconds < 0, "swipe left: moves back, got \(seconds)")
+        }
+        scenario {
+            // A slide past the dead zone is a swipe, whatever comes after it:
+            // the scrub stays armed, and a Play/Pause after the lift commits
+            // it. The gate takes nothing back (Lukas's review of #60); with the
+            // thumb still down, the press logs how long after the arming it
+            // came, the number a take-back would have to be measured from.
+            var remote = Remote()
+            remote.touch(at: 0)
+            remote.slide(dx: 60, velocity: 3_000, at: 0.02)
+            remote.slide(dx: 60, velocity: 3_000, at: 0.04)
+            expect(remote.armedScrub, "slide past the dead zone: arms the scrub")
+            var lifted = remote
+            lifted.lift(at: 0.08)
+            let afterLift = lifted.pressDown(at: 0.2)
+            expect(afterLift == .nothing, "slide, lift, Play/Pause: nothing to stop, got \(afterLift)")
+            let stopped = remote.pressDown(at: 0.1)
+            guard case .scrub(let armedAgo?) = stopped else {
+                return expect(false, "slide, Play/Pause: stops the scrubbing pan, got \(stopped)")
+            }
+            expect(close(armedAgo, 60), "slide, Play/Pause: armed 60 ms before the press, got \(armedAgo)")
+        }
+        scenario {
             // Clicking to commit without lifting the thumb: the click's roll
             // must not move the target the user has been looking at.
-            var player = Player()
-            player.touch(at: 0)
+            var remote = Remote()
+            remote.touch(at: 0)
             for step in 1...10 {
-                player.slide(dx: 50, at: Double(step) * 0.03, velocity: 1_200)
+                remote.slide(dx: 50, velocity: 1_200, at: Double(step) * 0.03)
             }
-            let target = player.scrubPosition
-            player.pressDown(.select, at: 1.0)
-            player.slide(dx: 40, at: 1.02, velocity: 3_000)
-            player.slide(dx: 30, at: 1.04, velocity: 3_000)
-            player.pressUp(.select, at: 1.1)
-            player.lift()
-            expect(player.position == target, "commit click with the thumb down: seeks to \(target), got \(player.position)")
+            let before = remote.actions.count
+            let stopped = remote.pressDown(at: 1.0)
+            remote.slide(dx: 40, velocity: 3_000, at: 1.02)
+            remote.slide(dx: 30, velocity: 3_000, at: 1.04)
+            remote.pressUp()
+            remote.lift(at: 1.2)
+            expect(remote.actions[before...].allSatisfy { $0 == .none },
+                   "commit click with the thumb down: the roll moves nothing, got \(remote.actions[before...])")
+            guard case .scrub(let armedAgo?) = stopped else {
+                return expect(false, "commit click with the thumb down: stops the scrubbing pan, got \(stopped)")
+            }
+            expect(close(armedAgo, 940), "commit click with the thumb down: armed 940 ms before, got \(armedAgo)")
         }
-        do {
-            // The dead zone only delays a swipe: the travel that crossed it
-            // moves the target too (Lukas's review of #60), as all of a
-            // swipe's travel did before the dead zone.
-            var player = Player()
-            player.touch(at: 0)
-            player.slide(dx: 60, at: 0.03, velocity: 1_000)
-            player.slide(dx: 60, at: 0.06, velocity: 1_000)
-            player.lift()
-            let expected = 600 + TVRemotePanGate.scrubSeconds(points: 120, velocity: 1_000)
-            expect(player.scrubbing, "swipe across the dead zone: a scrub is armed")
-            expect(abs(player.scrubPosition - expected) < 0.000001,
-                   "swipe across the dead zone: moves by its whole travel to \(expected), got \(player.scrubPosition)")
-        }
-        do {
+        scenario {
             // Lifting keeps the scrub armed and the next pan moves it at once,
             // in small steps too: fine adjustment has no dead zone.
-            var player = Player()
-            player.touch(at: 0)
-            for step in 1...10 {
-                player.slide(dx: 50, at: Double(step) * 0.03, velocity: 1_200)
-            }
-            player.lift()
-            let armed = player.scrubPosition
-            player.touch(at: 1.0)
-            player.slide(dx: 10, at: 1.02, velocity: 200)
-            player.lift()
-            let expected = armed + TVRemotePanGate.scrubSeconds(points: 10, velocity: 200)
-            expect(abs(player.scrubPosition - expected) < 0.000001,
-                   "second pan on an armed scrub: moves to \(expected), got \(player.scrubPosition)")
+            var remote = Remote()
+            remote.touch(at: 1.0, scrubArmed: true)
+            let step = remote.slide(dx: 10, velocity: 200, at: 1.02)
+            expect(step == .moveScrub(seconds: Gate.scrubSeconds(points: 10, velocity: 200)),
+                   "pan on an armed scrub: moves it at once, got \(step)")
+            let stopped = remote.pressDown(at: 1.5)
+            expect(stopped == .scrub(armedMillisecondsAgo: nil),
+                   "pan on an armed scrub: a press stops it, armed by an earlier pan, got \(stopped)")
         }
-        do {
-            // Arrow presses nudge an armed scrub as before.
-            var player = Player()
-            player.touch(at: 0)
-            for step in 1...10 {
-                player.slide(dx: 50, at: Double(step) * 0.03, velocity: 1_200)
-            }
-            player.lift()
-            let armed = player.scrubPosition
-            player.press(.right, at: 1.0)
-            expect(player.scrubbing, "right press on an armed scrub: still scrubbing")
-            expect(player.scrubPosition == armed + 30, "right press on an armed scrub: nudges by 30")
-        }
-        do {
+        scenario {
             // An up or down swipe summons the chrome and never scrubs.
-            var player = Player()
-            player.touch(at: 0)
+            var remote = Remote()
+            remote.touch(at: 0)
             for step in 1...6 {
-                player.slide(dx: 4, dy: 50, at: Double(step) * 0.03)
+                remote.slide(dx: 4, dy: 50, at: Double(step) * 0.03)
             }
-            player.lift()
-            expect(player.controlsVisible, "swipe down: the chrome shows")
-            expect(!player.scrubbing, "swipe down: no scrub is armed")
-            expect(!player.paused, "swipe down: playback goes on")
+            expect(remote.summonedChrome, "swipe down: the chrome shows")
+            expect(remote.actions.filter { $0 != .none }.count == 1, "swipe down: once, got \(remote.actions)")
+            expect(!remote.armedScrub, "swipe down: no scrub is armed")
         }
-        do {
-            // A swipe a moment after a press is a swipe again.
-            var player = Player()
-            player.press(.left, at: 0)
-            player.touch(at: 0.8)
-            for step in 1...10 {
-                player.slide(dx: 50, at: 0.8 + Double(step) * 0.03, velocity: 1_200)
-            }
-            player.lift()
-            expect(player.scrubbing, "swipe after a press: a scrub is armed")
+        scenario {
+            // The touch that made a press stays the press until it lifts; the
+            // next touch is a pan again.
+            var remote = Remote()
+            remote.touch(at: 0)
+            remote.slide(dx: 20, at: 0.02)
+            _ = remote.pressDown(at: 0.05)
+            remote.pressUp()
+            remote.slide(dx: 60, at: 0.2)
+            remote.slide(dx: 60, at: 0.25)
+            remote.lift(at: 0.3)
+            expect(!remote.didAnything, "slide after a press, same touch: does nothing, got \(remote.actions)")
+            remote.touch(at: 0.5)
+            remote.slide(dx: 60, at: 0.52)
+            remote.slide(dx: 60, at: 0.54)
+            expect(remote.armedScrub, "swipe after a press, new touch: arms the scrub")
         }
-        do {
-            // A pan under a press is the press; but a press whose end never
-            // arrived holds pans back only so long.
-            var player = Player()
-            player.pressDown(.select, at: 0)
-            player.touch(at: 0.5)
-            for step in 1...10 {
-                player.slide(dx: 50, at: 0.5 + Double(step) * 0.03, velocity: 1_200)
-            }
-            player.lift()
-            expect(!player.scrubbing, "pan under a held press: no scrub is armed")
-            player.touch(at: 2.5)
-            for step in 1...10 {
-                player.slide(dx: 50, at: 2.5 + Double(step) * 0.03, velocity: 1_200)
-            }
-            player.lift()
-            expect(player.scrubbing, "pan long after a press that never ended: a scrub is armed")
-        }
-        do {
+        scenario {
             // A stream that cannot seek yet refuses the scrub, and the rest of
-            // that pan does nothing.
-            var player = Player()
-            player.readyToSeek = false
-            player.touch(at: 0)
-            for step in 1...10 {
-                player.slide(dx: 50, at: Double(step) * 0.03)
-            }
-            player.lift()
-            expect(!player.scrubbing, "not ready to seek: no scrub is armed")
-            expect(!player.paused, "not ready to seek: playback goes on")
+            // that touch does nothing.
+            var remote = Remote()
+            remote.touch(at: 0)
+            remote.slide(dx: 60, canScrub: false, at: 0.02)
+            remote.slide(dx: 60, canScrub: false, at: 0.04)
+            remote.slide(dx: 60, canScrub: true, at: 0.06)
+            remote.lift(at: 0.1)
+            expect(!remote.didAnything, "not ready to seek: the pan does nothing, got \(remote.actions)")
+            var armed = Remote()
+            armed.touch(at: 0, scrubArmed: true)
+            armed.slide(dx: 10, canScrub: false, at: 0.02)
+            armed.slide(dx: 10, canScrub: true, at: 0.04)
+            expect(!armed.didAnything, "armed scrub, error up: the pan does nothing, got \(armed.actions)")
         }
-        do {
+        scenario {
             // The pan rate: slow drags are fine, flicks are capped.
-            let slow = TVRemotePanGate.scrubSeconds(points: 100, velocity: 0)
-            expect(abs(slow - 5) < 0.000001, "100 pt at rest: 5 s, got \(slow)")
-            let flick = TVRemotePanGate.scrubSeconds(points: -100, velocity: -50_000)
+            let slow = Gate.scrubSeconds(points: 100, velocity: 0)
+            expect(close(slow, 5), "100 pt at rest: 5 s, got \(slow)")
+            let flick = Gate.scrubSeconds(points: -100, velocity: -50_000)
             expect(flick == -100, "100 pt flicked: capped at 1 s per point, got \(flick)")
         }
+    }
+
+    // MARK: - The log lines carry the numbers
+
+    static func logLines() {
+        let travel = Gate.Travel(x: 36, y: -2.4, peak: 36.4, milliseconds: 600.2)
+        expect(travel.logDescription == "dx +36 dy -2 pt, peak 36 pt, 600 ms",
+               "travel log line: got \(travel.logDescription)")
     }
 }
