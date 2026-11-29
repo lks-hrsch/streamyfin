@@ -34,7 +34,6 @@ import {
 import { useScaledTVTypography } from "@/constants/TVTypography";
 import { BACKGROUND_IMAGE_TRANSITION } from "@/constants/Values";
 import useRouter from "@/hooks/useAppRouter";
-import { useLeaveForLibraryPage } from "@/hooks/useLeaveForLibraryPage";
 import { useSeerr } from "@/hooks/useSeerr";
 import { useSeerrRequestOffer } from "@/hooks/useSeerrRequestOffer";
 import { useTVIssueModal } from "@/hooks/useTVIssueModal";
@@ -221,13 +220,6 @@ export const TVSeerrPage: React.FC = () => {
   const { hasAdvancedRequestPermission, requestMore, offersRequest } =
     useSeerrRequestOffer(details, mediaType);
 
-  // A title the library has is shown on the library's page, which plays it:
-  // this one gives way as soon as Seerr says so.
-  const { toLibrary } = useLeaveForLibraryPage({
-    mediaType,
-    mediaInfo: details?.mediaInfo,
-  });
-
   // Get seasons with status for TV shows
   const seasons = useMemo(
     () =>
@@ -369,7 +361,7 @@ export const TVSeerrPage: React.FC = () => {
   const offersIssueReport =
     hasJellyfinMedia && canCreateIssues(seerrUser?.permissions);
 
-  if (isLoading || isFetching || toLibrary) {
+  if (isLoading || isFetching) {
     return (
       <View
         style={{

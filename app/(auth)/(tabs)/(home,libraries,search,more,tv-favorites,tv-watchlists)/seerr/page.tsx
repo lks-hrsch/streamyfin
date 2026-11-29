@@ -34,7 +34,6 @@ import {
   POSTER_ASPECT_RATIO,
 } from "@/constants/Values";
 import { useDismissKeyboardOnLeave } from "@/hooks/useDismissKeyboardOnLeave";
-import { useLeaveForLibraryPage } from "@/hooks/useLeaveForLibraryPage";
 import { useSeerr } from "@/hooks/useSeerr";
 import { useSeerrRequestOffer } from "@/hooks/useSeerrRequestOffer";
 import { ANIME_KEYWORD_ID } from "@/utils/seerr/data";
@@ -146,12 +145,6 @@ const MobilePage: React.FC = () => {
     }
   }, [details]);
 
-  // A title the library has is shown on the library's page, which plays it:
-  // this one gives way as soon as Seerr says so.
-  const { toLibrary } = useLeaveForLibraryPage({
-    mediaType,
-    mediaInfo: details?.mediaInfo,
-  });
   // Set once Seerr has found the title in the library.
   const jellyfinMediaId = details?.mediaInfo?.jellyfinMediaId;
   // Only for those Seerr takes an issue from: anyone else would fill in the
@@ -244,7 +237,7 @@ const MobilePage: React.FC = () => {
                   genres={details?.genres?.flatMap((g) => g.name ?? []) ?? []}
                 />
               </View>
-              {isLoading || isFetching || toLibrary ? (
+              {isLoading || isFetching ? (
                 <Button
                   loading={true}
                   disabled={true}
