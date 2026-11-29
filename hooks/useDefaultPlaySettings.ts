@@ -1,5 +1,8 @@
 import { type BaseItemDto } from "@jellyfin/sdk/lib/generated-client";
 import { useMemo } from "react";
+import type { SelectedOptions } from "@/components/ItemContent";
+import { useDownload } from "@/providers/DownloadProvider";
+import { useOfflineMode } from "@/providers/OfflineModeProvider";
 import type { Settings } from "@/utils/atoms/settings";
 import { getDefaultPlaySettings } from "@/utils/jellyfin/getDefaultPlaySettings";
 
@@ -25,5 +28,52 @@ const useDefaultPlaySettings = (
       defaultBitrate: bitrate,
     };
   }, [item, settings]);
+
+/**
+ * What Play starts an item with before anything is picked: the version,
+ * tracks and quality of getDefaultPlaySettings, as the item pages and the
+ * series page's Play use them. Covered by useDefaultPlaySettings.test.tsx.
+ *
+ * The same object comes back until one of its values changes: the item
+ * pages seed their pickers from it in an effect, and a new one on every
+ * render would put the user's picks back to the defaults.
+ */
+export const useDefaultPlayOptions = (
+  item: BaseItemDto | null | undefined,
+  settings: Settings | null,
+): SelectedOptions => {
+  const isOffline = useOfflineMode();
+  const { getDownloadedItemById } = useDownload();
+  // A download pins the tracks it was pulled with, and only the record knows
+  // them: resolving against the server media source hands back an index for a
+  // stream the local file may not contain.
+  const downloadedTracks =
+    isOffline && item?.Id
+      ? getDownloadedItemById(item.Id)?.userData
+      : undefined;
+  const {
+    defaultAudioIndex,
+    defaultBitrate,
+    defaultMediaSource,
+    defaultSubtitleIndex,
+  } = useDefaultPlaySettings(item, settings);
+
+  return useMemo(
+    () => ({
+      bitrate: defaultBitrate,
+      mediaSource: defaultMediaSource ?? undefined,
+      subtitleIndex:
+        downloadedTracks?.subtitleStreamIndex ?? defaultSubtitleIndex ?? -1,
+      audioIndex: downloadedTracks?.audioStreamIndex ?? defaultAudioIndex,
+    }),
+    [
+      defaultAudioIndex,
+      defaultBitrate,
+      defaultSubtitleIndex,
+      defaultMediaSource,
+      downloadedTracks,
+    ],
+  );
+};
 
 export default useDefaultPlaySettings;
