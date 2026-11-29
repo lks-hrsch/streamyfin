@@ -12,7 +12,11 @@ jest.mock(
 );
 
 import { clearMmkv } from "@/test-utils/mmkv";
-import { rememberSeriesTrack } from "@/utils/seriesTrackMemory";
+import {
+  rememberSeriesTrack,
+  rememberSeriesTrackFromRow,
+} from "@/utils/seriesTrackMemory";
+import { buildAudioMenu, buildSubtitleMenu } from "@/utils/subtitles/trackMenu";
 import {
   getAdjacentStartTicks,
   getDefaultPlaySettings,
@@ -415,8 +419,47 @@ describe("a picked track keeps its variant on the next episode", () => {
     plainEnglish,
     sdhEnglish,
   ];
+  // The English tracks of episode 1 do not exist here.
+  const ep3 = [
+    audio(1, "ger", { Codec: "ac3", IsDefault: true }),
+    sub(2, "ger", srt),
+  ];
+
   const next = (streams: MediaStream[]) =>
     episode(source(streams, { audio: 2, subtitle: 5 }));
+
+  // Through the rows a menu builds, as every surface that records a pick does.
+  const press = (
+    kind: "audio" | "subtitle",
+    streams: MediaStream[],
+    index: number,
+  ) => {
+    const rows =
+      kind === "audio"
+        ? buildAudioMenu(streams, { isTranscoding: false, originalLabel: "" })
+        : buildSubtitleMenu(streams, {
+            selectedIndex: -1,
+            offLabel: "Off",
+            isTranscoding: false,
+          });
+    const row = rows.find((r) => r.index === index);
+    if (!row) throw new Error(`no ${kind} row at ${index}`);
+    rememberSeriesTrackFromRow({
+      item: episode(source(streams)),
+      kind,
+      row,
+      settings: german,
+    });
+  };
+
+  test("a fresh start brings back English audio and English SDH", () => {
+    press("audio", ep1, 2);
+    press("subtitle", ep1, 5);
+
+    const result = getDefaultPlaySettings(next(ep2), german);
+
+    expect(result).toMatchObject({ audioIndex: 3, subtitleIndex: 7 });
+  });
 
   test("the next episode of a playing session keeps English audio and English SDH", () => {
     const result = getDefaultPlaySettings(next(ep2), german, {
@@ -425,6 +468,180 @@ describe("a picked track keeps its variant on the next episode", () => {
     });
 
     expect(result).toMatchObject({ audioIndex: 3, subtitleIndex: 7 });
+  });
+
+  test.each([
+    ["forced, plain, SDH", [forcedEnglish, plainEnglish, sdhEnglish]],
+    ["forced, SDH, plain", [forcedEnglish, sdhEnglish, plainEnglish]],
+    ["plain, forced, SDH", [plainEnglish, forcedEnglish, sdhEnglish]],
+    ["plain, SDH, forced", [plainEnglish, sdhEnglish, forcedEnglish]],
+    ["SDH, forced, plain", [sdhEnglish, forcedEnglish, plainEnglish]],
+    ["SDH, plain, forced", [sdhEnglish, plainEnglish, forcedEnglish]],
+  ])(
+    "finds the SDH track when the episode lists its English subtitles as %s",
+    (_, english) => {
+      press("audio", ep1, 2);
+      press("subtitle", ep1, 5);
+      const streams = [
+        commentary,
+        germanAudio,
+        englishAudio,
+        germanSubtitle,
+      ].concat(english);
+
+      const fresh = getDefaultPlaySettings(next(streams), german);
+      const carried = getDefaultPlaySettings(next(streams), german, {
+        indexes: { audioIndex: 2, subtitleIndex: 5 },
+        source: source(ep1),
+      });
+
+      expect([fresh.subtitleIndex, carried.subtitleIndex]).toEqual([7, 7]);
+    },
+  );
+
+  test("keeps an SDH pick that the server marks in the title only", () => {
+    // A server before 10.9 sends no IsHearingImpaired flag, and the muxer's
+    // title, which the display title carries, is all that tells the tracks apart.
+    const titled = (index: number, title: string) =>
+      sub(index, "eng", { ...srt, DisplayTitle: title });
+    const before = [
+      sub(3, "ger", srt),
+      titled(4, "English"),
+      titled(5, "English (SDH)"),
+    ];
+    const after = [
+      sub(4, "ger", srt),
+      sub(5, "ger", srt),
+      titled(6, "English"),
+      titled(7, "English (SDH)"),
+    ];
+    press("subtitle", before, 5);
+
+    const fresh = getDefaultPlaySettings(next(after), german);
+    const carried = getDefaultPlaySettings(next(after), german, {
+      indexes: { subtitleIndex: 5 },
+      source: source(before),
+    });
+
+    expect([fresh.subtitleIndex, carried.subtitleIndex]).toEqual([7, 7]);
+  });
+
+  test("a tie between tracks of one language goes to the one the file marks as default", () => {
+    // Nothing tells these two audio tracks apart but the flag, as the language
+    // lookup this refines saw them.
+    const tied = [
+      audio(1, "eng", { Codec: "eac3" }),
+      audio(2, "eng", { Codec: "eac3", IsDefault: true }),
+    ];
+    press("audio", [audio(1, "eng", { Codec: "eac3" })], 1);
+
+    expect(getDefaultPlaySettings(next(tied), german).audioIndex).toBe(2);
+  });
+
+  test("a remembered track has no position, so none of the next episode's scores", () => {
+    // Were it counted as the first audio track, the first track of the next
+    // episode would get the point for the position and outscore the right
+    // codec.
+    press("audio", [audio(1, "eng", { Codec: "eac3" })], 1);
+    const streams = [
+      audio(1, "eng", { Codec: "ac3" }),
+      audio(2, "eng", { Codec: "eac3" }),
+    ];
+
+    expect(getDefaultPlaySettings(next(streams), german).audioIndex).toBe(2);
+  });
+
+  test("a plain English pick is not turned into the SDH track listed before it", () => {
+    const sdhFirst = [
+      commentary,
+      germanAudio,
+      englishAudio,
+      sdhEnglish,
+      forcedEnglish,
+      germanSubtitle,
+      plainEnglish,
+    ];
+    press("subtitle", ep1, 4);
+
+    const fresh = getDefaultPlaySettings(next(sdhFirst), german);
+    const carried = getDefaultPlaySettings(next(sdhFirst), german, {
+      indexes: { subtitleIndex: 4 },
+      source: source(ep1),
+    });
+
+    expect(fresh.subtitleIndex).toBe(6);
+    expect(carried.subtitleIndex).toBe(6);
+  });
+
+  test("a forced pick stays forced and a full pick stays full", () => {
+    press("subtitle", ep2, 4);
+    expect(getDefaultPlaySettings(next(ep2), german).subtitleIndex).toBe(4);
+
+    press("subtitle", ep2, 6);
+    expect(getDefaultPlaySettings(next(ep2), german).subtitleIndex).toBe(6);
+  });
+
+  test("subtitles off are remembered next to the audio", () => {
+    press("audio", ep1, 2);
+    press("subtitle", ep1, -1);
+
+    expect(getDefaultPlaySettings(next(ep2), german)).toMatchObject({
+      audioIndex: 3,
+      subtitleIndex: -1,
+    });
+  });
+
+  test("falls back to the German defaults when the picked language is absent", () => {
+    press("audio", ep1, 2);
+    press("subtitle", ep1, 5);
+
+    expect(getDefaultPlaySettings(next(ep3), german)).toMatchObject({
+      audioIndex: 1,
+      subtitleIndex: 2,
+    });
+  });
+
+  // The ranker reads a track without a language as having none, and then
+  // matches on codec, flags and title alone, whatever language the track has.
+  test("a remembered track with no language is not matched to another language", () => {
+    press("subtitle", [sub(1, "ger", srt), sub(2, "und", srt)], 2);
+    const after = [sub(1, "fre", srt), sub(2, "ger", srt)];
+
+    expect(getDefaultPlaySettings(next(after), german).subtitleIndex).toBe(2);
+  });
+
+  test("a remembered track is not matched to another language on its title", () => {
+    press(
+      "subtitle",
+      [sub(1, "eng", { ...sdh, DisplayTitle: "Subtitles" })],
+      1,
+    );
+    const after = [
+      sub(1, "fre", { ...srt, DisplayTitle: "Subtitles" }),
+      sub(2, "ger", srt),
+    ];
+
+    expect(getDefaultPlaySettings(next(after), german).subtitleIndex).toBe(2);
+  });
+
+  test("a record without a variant still resolves by language", () => {
+    // What builds before this change wrote: the language and nothing else.
+    rememberSeriesTrack("series-1", { audioLang: "eng", subtitleLang: "eng" });
+
+    expect(getDefaultPlaySettings(next(ep2), german)).toMatchObject({
+      audioIndex: 1,
+      subtitleIndex: 4,
+    });
+  });
+
+  test("a variant of another language than the stored one is ignored", () => {
+    // A build without variants rewrote the language and left the old variant.
+    rememberSeriesTrack("series-1", {
+      subtitleLang: "ger",
+      subtitleTrack: { Language: "eng", IsHearingImpaired: true },
+    });
+
+    expect(getDefaultPlaySettings(next(ep2), german).subtitleIndex).toBe(5);
   });
 });
 
