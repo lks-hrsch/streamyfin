@@ -317,12 +317,16 @@ export const JellyfinProvider: React.FC<{ children: ReactNode }> = ({
   useEffect(() => {
     // Only guard an authenticated session. A pre-auth api (login screen) keeps
     // its own handling — a wrong-password 401 is not a session expiry.
-    if (!api?.accessToken) return;
+    const token = api?.accessToken;
+    if (!api || !token) return;
     sessionExpiredRef.current = false; // re-arm for this fresh session
     const interceptorId = api.axiosInstance.interceptors.response.use(
       (response) => response,
       (error) => {
-        if (endsSession(error)) {
+        // Ejecting does not stop this handler for a request already sent, so a
+        // 401 can come in after the next session did; it is the old token's.
+        // Tokens, not apis: switchServerUrl keeps the token on a new api.
+        if (endsSession(error) && store.get(apiAtom)?.accessToken === token) {
           handleSessionExpired();
         }
         return Promise.reject(error);

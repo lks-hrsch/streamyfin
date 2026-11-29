@@ -17,6 +17,7 @@ import {
   getServerCustomHeaders,
   getServerLocalConfig,
   makeServerHeadersReadableWhileLocked,
+  removeServerFromList,
   renameSavedServer,
   type ServerCredential,
   saveAccountCredential,
@@ -67,6 +68,28 @@ describe("getCredentialOrForgetAccount", () => {
 
     expect(await getCredentialOrForgetAccount(SERVER, "a")).toBeNull();
     expect(listedAccounts()).toEqual(["b"]);
+  });
+});
+
+describe("removeServerFromList", () => {
+  test("forgets the Seerr password of each of its accounts, and only theirs", async () => {
+    const other = "https://other.example.com";
+    await saveAccountCredential(credential("a"));
+    await saveAccountCredential(credential("b"));
+    await saveAccountCredential({ ...credential("a"), serverUrl: other });
+    await saveSeerrPassword(SERVER, "a", "seerr-a");
+    await saveSeerrPassword(SERVER, "b", "seerr-b");
+    await saveSeerrPassword(other, "a", "seerr-other");
+
+    await removeServerFromList(SERVER);
+
+    expect(await getAccountCredential(SERVER, "a")).toBeNull();
+    expect(await getSeerrPassword(SERVER, "a")).toBeNull();
+    expect(await getSeerrPassword(SERVER, "b")).toBeNull();
+    expect(await getSeerrPassword(other, "a")).toBe("seerr-other");
+    expect(getPreviousServers().map((server) => server.address)).toEqual([
+      other,
+    ]);
   });
 });
 
