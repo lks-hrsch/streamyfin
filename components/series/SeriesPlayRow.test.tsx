@@ -173,7 +173,11 @@ describe("SeriesPlayRow", () => {
   // index can name a stream the download lacks.
   it("offline, plays a download with the tracks it was pulled with", async () => {
     downloadedRecords.e2 = {
-      userData: { audioStreamIndex: 3, subtitleStreamIndex: 5 },
+      userData: {
+        audioStreamIndex: 3,
+        subtitleStreamIndex: 5,
+        isTranscoded: false,
+      },
     };
     await renderRow([episode("e2", 2)], { offline: true });
 

@@ -4,7 +4,9 @@ import type { SelectedOptions } from "@/components/ItemContent";
 import { useDownload } from "@/providers/DownloadProvider";
 import { useOfflineMode } from "@/providers/OfflineModeProvider";
 import type { Settings } from "@/utils/atoms/settings";
+import { recordedTracks } from "@/utils/downloads/recordedTracks";
 import { getDefaultPlaySettings } from "@/utils/jellyfin/getDefaultPlaySettings";
+import { SUBTITLES_OFF } from "@/utils/subtitles/subtitleIndex";
 
 /**
  * React hook wrapper for getDefaultPlaySettings.
@@ -46,10 +48,11 @@ export const useDefaultPlayOptions = (
   const { getDownloadedItemById } = useDownload();
   // A download pins the tracks it was pulled with, and only the record knows
   // them: resolving against the server media source hands back an index for a
-  // stream the local file may not contain.
+  // stream the local file may not contain. An old record's placeholders name
+  // none (recordedTracks).
   const downloadedTracks =
     isOffline && item?.Id
-      ? getDownloadedItemById(item.Id)?.userData
+      ? recordedTracks(getDownloadedItemById(item.Id)?.userData)
       : undefined;
   const {
     defaultAudioIndex,
@@ -63,7 +66,9 @@ export const useDefaultPlayOptions = (
       bitrate: defaultBitrate,
       mediaSource: defaultMediaSource ?? undefined,
       subtitleIndex:
-        downloadedTracks?.subtitleStreamIndex ?? defaultSubtitleIndex ?? -1,
+        downloadedTracks?.subtitleStreamIndex ??
+        defaultSubtitleIndex ??
+        SUBTITLES_OFF,
       audioIndex: downloadedTracks?.audioStreamIndex ?? defaultAudioIndex,
     }),
     [

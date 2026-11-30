@@ -82,12 +82,29 @@ test("turns subtitles off when the version names none", async () => {
 // index can name a stream the download lacks.
 test("offline, plays a download with the tracks it was pulled with", async () => {
   downloadedRecords["episode-1"] = {
-    userData: { audioStreamIndex: 3, subtitleStreamIndex: 5 },
+    userData: {
+      audioStreamIndex: 3,
+      subtitleStreamIndex: 5,
+      isTranscoded: false,
+    },
   };
 
   const { result } = await render(episode, { offline: true });
 
   expect(result.current).toMatchObject({ audioIndex: 3, subtitleIndex: 5 });
+});
+
+// Records written by 0.51 and older hold 0 for both tracks as a
+// placeholder, not a pick (recordedTracks): read raw, an old download
+// played the first audio track with the first subtitle on.
+test("offline, names no tracks from an old record's placeholders", async () => {
+  downloadedRecords["episode-1"] = {
+    userData: { audioStreamIndex: 0, subtitleStreamIndex: 0 },
+  };
+
+  const { result } = await render(episode, { offline: true });
+
+  expect(result.current).toMatchObject({ audioIndex: 1, subtitleIndex: 2 });
 });
 
 test("online, streams with the server's tracks even when downloaded", async () => {
