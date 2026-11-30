@@ -1,14 +1,10 @@
-import type {
-  BaseItemDto,
-  MediaSourceInfo,
-} from "@jellyfin/sdk/lib/generated-client/models";
+import type { BaseItemDto } from "@jellyfin/sdk/lib/generated-client/models";
 import { useNavigation } from "expo-router";
 import { useAtom } from "jotai";
 import React, { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Platform, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { type Bitrate } from "@/components/BitrateSelector";
 import { HeaderButtonGroup } from "@/components/common/HeaderButton";
 import { ItemImage } from "@/components/common/ItemImage";
 import { Image } from "@/components/common/ServerImage";
@@ -29,12 +25,14 @@ import { SeasonEpisodesCarousel } from "@/components/series/SeasonEpisodesCarous
 import { SyncPlayButton } from "@/components/syncplay/SyncPlayButton";
 import { SyncPlayQueueButton } from "@/components/syncplay/SyncPlayQueueButton";
 import { LOGO_HEIGHT } from "@/constants/Images";
-import useDefaultPlaySettings from "@/hooks/useDefaultPlaySettings";
+import {
+  type SelectedOptions,
+  useDefaultPlayOptions,
+} from "@/hooks/useDefaultPlaySettings";
 import { useImageColorsReturn } from "@/hooks/useImageColorsReturn";
 import { useOrientation } from "@/hooks/useOrientation";
-import { useVersionItemState } from "@/hooks/useVersionItem";
+import { useVersionPlayItem } from "@/hooks/useVersionPlayItem";
 import * as ScreenOrientation from "@/packages/expo-screen-orientation";
-import { useDownload } from "@/providers/DownloadProvider";
 import { apiAtom, userAtom } from "@/providers/JellyfinProvider";
 import { useOfflineMode } from "@/providers/OfflineModeProvider";
 import { useSettings } from "@/utils/atoms/settings";
@@ -44,7 +42,6 @@ import {
   canPlayInRemoteSession,
   isPlayableItem,
 } from "@/utils/jellyfin/media/isPlayableItem";
-import { getPlayingRunTimeTicks } from "@/utils/jellyfin/mediaSourceVersion";
 import { AddToFavorites } from "./AddToFavorites";
 import { AddToWatchlist } from "./AddToWatchlist";
 import { ItemHeader } from "./ItemHeader";
@@ -61,12 +58,8 @@ const HEADER_HEIGHT = 350;
 const MOVIE_HEADER_HEIGHT = 500;
 const LANDSCAPE_HEADER_HEIGHT = 230;
 
-export type SelectedOptions = {
-  bitrate: Bitrate;
-  mediaSource: MediaSourceInfo | undefined;
-  audioIndex: number | undefined;
-  subtitleIndex: number;
-};
+// Where the play buttons and the version picker take it from.
+export type { SelectedOptions };
 
 interface ItemContentProps {
   item?: BaseItemDto | null;
@@ -82,14 +75,6 @@ const ItemContentMobile: React.FC<ItemContentProps> = ({
   const [api] = useAtom(apiAtom);
   const { t } = useTranslation();
   const isOffline = useOfflineMode();
-  const { getDownloadedItemById } = useDownload();
-  // A download pins the tracks it was pulled with, and only the record knows
-  // them: resolving against the server media source hands back an index for a
-  // stream the local file may not contain.
-  const downloadedTracks =
-    isOffline && item?.Id
-      ? getDownloadedItemById(item.Id)?.userData
-      : undefined;
   const { settings } = useSettings();
   const { orientation } = useOrientation();
   const navigation = useNavigation();
@@ -114,34 +99,21 @@ const ItemContentMobile: React.FC<ItemContentProps> = ({
   >(undefined);
 
   // On Jellyfin 12 each version keeps its own resume point and played state.
-  // A downloaded item keeps the page as it was: Play can open the download,
-  // whose position is the item's, not the selected version's.
-  const isDownloaded = !!item?.Id && !!getDownloadedItemById(item.Id);
-  const { versionItem, isPending: isVersionPending } = useVersionItemState(
+  const {
+    versionItem,
+    isPending: isVersionPending,
+    playItem: playButtonItem,
+  } = useVersionPlayItem(
     item,
     itemWithSources?.MediaSources,
-    isDownloaded ? undefined : selectedOptions?.mediaSource?.Id,
-  );
-  const playButtonItem = useMemo(
-    () =>
-      item && versionItem && versionItem !== item
-        ? {
-            ...item,
-            // A version's resume point is against its own runtime.
-            RunTimeTicks: getPlayingRunTimeTicks(item, versionItem),
-            UserData: versionItem.UserData,
-          }
-        : item,
-    [item, versionItem],
+    selectedOptions?.mediaSource?.Id,
   );
 
   // Use itemWithSources for play settings since it has MediaSources data
-  const {
-    defaultAudioIndex,
-    defaultBitrate,
-    defaultMediaSource,
-    defaultSubtitleIndex,
-  } = useDefaultPlaySettings(itemWithSources ?? item, settings);
+  const defaultOptions = useDefaultPlayOptions(
+    itemWithSources ?? item,
+    settings,
+  );
 
   const logoUrl = useMemo(
     () => (item ? getLogoImageUrlById({ api, item }) : null),
@@ -158,20 +130,8 @@ const ItemContentMobile: React.FC<ItemContentProps> = ({
 
   // Needs to automatically change the selected to the default values for default indexes.
   useEffect(() => {
-    setSelectedOptions(() => ({
-      bitrate: defaultBitrate,
-      mediaSource: defaultMediaSource ?? undefined,
-      subtitleIndex:
-        downloadedTracks?.subtitleStreamIndex ?? defaultSubtitleIndex ?? -1,
-      audioIndex: downloadedTracks?.audioStreamIndex ?? defaultAudioIndex,
-    }));
-  }, [
-    defaultAudioIndex,
-    defaultBitrate,
-    defaultSubtitleIndex,
-    defaultMediaSource,
-    downloadedTracks,
-  ]);
+    setSelectedOptions(defaultOptions);
+  }, [defaultOptions]);
 
   useEffect(() => {
     if (!Platform.isTV && itemWithSources) {

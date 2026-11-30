@@ -63,7 +63,10 @@ import {
 import { scaleSize } from "@/utils/scaleSize";
 import { seasonHeading, seasonLabel } from "@/utils/seasonLabel";
 import { replacementSeason } from "@/utils/seasonSelection";
-import { getSeriesPlaybackTarget } from "@/utils/seriesPlaybackTarget";
+import {
+  getSeriesPlaybackTarget,
+  seriesPlayLabel,
+} from "@/utils/seriesPlaybackTarget";
 
 const HORIZONTAL_PADDING = scaleSize(80);
 const TOP_PADDING = scaleSize(140);
@@ -388,20 +391,11 @@ export const TVSeriesPage: React.FC<TVSeriesPageProps> = ({
     showSeasonModal,
   ]);
 
-  // Get play button text
-  const playButtonText = useMemo(() => {
-    if (!nextUnwatchedEpisode) return t("common.play");
-
-    const season = nextUnwatchedEpisode.ParentIndexNumber;
-    const episode = nextUnwatchedEpisode.IndexNumber;
-    const hasProgress =
-      (nextUnwatchedEpisode.UserData?.PlaybackPositionTicks ?? 0) > 0;
-
-    if (hasProgress) {
-      return `${t("home.continue")} S${season}:E${episode}`;
-    }
-    return `${t("common.play")} S${season}:E${episode}`;
-  }, [nextUnwatchedEpisode, t]);
+  // Covered by utils/seriesPlaybackTarget.test.ts.
+  const playButtonText = useMemo(
+    () => seriesPlayLabel(t, nextUnwatchedEpisode),
+    [nextUnwatchedEpisode, t],
+  );
 
   if (!item) return null;
 

@@ -26,17 +26,19 @@ import {
 } from "@/components/series/SeasonPicker";
 import { SeriesCast } from "@/components/series/SeriesCast";
 import { SeriesHeader } from "@/components/series/SeriesHeader";
+import { SeriesPlayRow } from "@/components/series/SeriesPlayRow";
 import { TVSeriesPage } from "@/components/series/TVSeriesPage";
 import { useSeriesQueries } from "@/components/series/useSeriesQueries";
 import { SyncPlayButton } from "@/components/syncplay/SyncPlayButton";
 import { LOGO_HEIGHT } from "@/constants/Images";
 import { useLeaveWhenGone } from "@/hooks/useLeaveWhenGone";
-import { playableQueueItems, useShuffleQueue } from "@/hooks/useShuffleQueue";
+import { useShuffleQueue } from "@/hooks/useShuffleQueue";
 import { apiAtom } from "@/providers/JellyfinProvider";
 import { OfflineModeProvider } from "@/providers/OfflineModeProvider";
 import { getBackdropUrl } from "@/utils/jellyfin/image/getBackdropUrl";
 import { getLogoImageUrlById } from "@/utils/jellyfin/image/getLogoImageUrlById";
 import { toImagePixels } from "@/utils/jellyfin/image/imagePixels";
+import { playableQueueItems } from "@/utils/jellyfin/media/isPlayableItem";
 import { storage } from "@/utils/mmkv";
 import { getSeriesPlaybackTarget } from "@/utils/seriesPlaybackTarget";
 
@@ -256,6 +258,14 @@ const page: React.FC = () => {
       >
         <View className='flex flex-col pt-4'>
           <SeriesHeader item={item} />
+          {/* The episode the series is at, played from here: Next up's
+              card only opened its page. Covered by
+              components/series/SeriesPlayRow.test.tsx. */}
+          <SeriesPlayRow
+            item={item}
+            episodes={allEpisodes}
+            isLoading={isLoading}
+          />
           {!isOffline && (
             <View className='mb-4'>
               <NextUp seriesId={seriesId} />
