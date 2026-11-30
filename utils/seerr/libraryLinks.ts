@@ -62,6 +62,17 @@ export const missingCollectionParts = (
   );
 };
 
+/** What a Seerr card or answer knows of a title: enough to tell where it is. */
+export interface SeerrTitleRef {
+  mediaType?: MediaType | string;
+  mediaInfo?: Partial<
+    Pick<
+      MediaInfo,
+      "jellyfinMediaId" | "status" | "jellyfinMediaId4k" | "status4k"
+    >
+  >;
+}
+
 /**
  * Whether Seerr reports a copy of a title in the library, in full or in part:
  * the one reading of a status the routing, the library search and the
@@ -84,18 +95,7 @@ export const isInLibrary = (status: MediaStatus | undefined): boolean =>
  * in 4K is the 4K item.
  */
 export const libraryItemOf = (
-  title:
-    | {
-        mediaType?: MediaType | string;
-        mediaInfo?: Partial<
-          Pick<
-            MediaInfo,
-            "jellyfinMediaId" | "status" | "jellyfinMediaId4k" | "status4k"
-          >
-        >;
-      }
-    | null
-    | undefined,
+  title: SeerrTitleRef | null | undefined,
 ): Pick<BaseItemDto, "Id" | "Type"> | undefined => {
   const media = title?.mediaInfo;
   const id =

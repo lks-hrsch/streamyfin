@@ -2,19 +2,7 @@ import type { Href } from "expo-router";
 import { useCallback } from "react";
 import useRouter from "@/hooks/useAppRouter";
 import { getItemNavigation } from "@/utils/itemNavigation";
-import { libraryItemOf } from "@/utils/seerr/libraryLinks";
-import type { MediaInfo, MediaType } from "@/utils/seerr/types";
-
-/** What a Seerr card knows of its title: enough to tell where it is. */
-export interface SeerrTitleRef {
-  mediaType?: MediaType | string;
-  mediaInfo?: Partial<
-    Pick<
-      MediaInfo,
-      "jellyfinMediaId" | "status" | "jellyfinMediaId4k" | "status4k"
-    >
-  >;
-}
+import { libraryItemOf, type SeerrTitleRef } from "@/utils/seerr/libraryLinks";
 
 /**
  * Opens a Seerr title the one way the app shows it. A title Seerr has found
