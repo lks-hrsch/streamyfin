@@ -1,4 +1,5 @@
 import {
+  isInLibrary,
   libraryItemOf,
   missingCollectionParts,
   opensSeerrPages,
@@ -122,6 +123,24 @@ describe("missingCollectionParts", () => {
       missingCollectionParts([film(11, MediaStatus.AVAILABLE)], []),
     ).toEqual([]);
     expect(missingCollectionParts(undefined, [])).toEqual([]);
+  });
+});
+
+describe("isInLibrary", () => {
+  test("is a title Seerr reports on the server, in full or in part", () => {
+    expect(isInLibrary(MediaStatus.AVAILABLE)).toBe(true);
+    expect(isInLibrary(MediaStatus.PARTIALLY_AVAILABLE)).toBe(true);
+  });
+
+  test.each([
+    MediaStatus.PROCESSING,
+    MediaStatus.PENDING,
+    MediaStatus.DELETED,
+    MediaStatus.BLOCKLISTED,
+    MediaStatus.UNKNOWN,
+    undefined,
+  ])("is not one Seerr reports as %s", (status) => {
+    expect(isInLibrary(status)).toBe(false);
   });
 });
 

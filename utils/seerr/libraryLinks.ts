@@ -62,8 +62,12 @@ export const missingCollectionParts = (
   );
 };
 
-/** Whether Seerr reports a copy of a title in the library, in full or in part. */
-const inLibrary = (status: MediaStatus | undefined) =>
+/**
+ * Whether Seerr reports a copy of a title in the library, in full or in part:
+ * the one reading of a status the routing, the library search and the
+ * awaited titles share.
+ */
+export const isInLibrary = (status: MediaStatus | undefined): boolean =>
   status === MediaStatus.AVAILABLE ||
   status === MediaStatus.PARTIALLY_AVAILABLE;
 
@@ -95,8 +99,8 @@ export const libraryItemOf = (
 ): Pick<BaseItemDto, "Id" | "Type"> | undefined => {
   const media = title?.mediaInfo;
   const id =
-    (inLibrary(media?.status) && media?.jellyfinMediaId) ||
-    (inLibrary(media?.status4k) && media?.jellyfinMediaId4k);
+    (isInLibrary(media?.status) && media?.jellyfinMediaId) ||
+    (isInLibrary(media?.status4k) && media?.jellyfinMediaId4k);
   if (!id) return undefined;
   if (title?.mediaType === MediaType.MOVIE) return { Id: id, Type: "Movie" };
   if (title?.mediaType === MediaType.TV) return { Id: id, Type: "Series" };
