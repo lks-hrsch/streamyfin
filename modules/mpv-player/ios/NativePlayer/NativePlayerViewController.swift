@@ -40,6 +40,11 @@ final class NativePlayerViewController: UIViewController {
 	/// Decides whether the current clickpad pan is a swipe at all, or the
 	/// thumb resting, settling or making a press (see TVRemotePanGate).
 	private var remotePan = TVRemotePanGate()
+	/// The presses the thumb on the clickpad makes, or makes while resting
+	/// there: every press setupRemotePressRecognizers wires except Menu, which
+	/// abandons a scrub itself (handleMenuPress). addPressRecognizer fills it,
+	/// so a new press recognizer joins it.
+	private var thumbPressTypes: Set<UIPress.PressType> = []
 	/// All transport recognizers — disabled while the options panel is open
 	/// so SwiftUI focus owns the remote (a recognizer that fires on .select
 	/// would otherwise eat the press before the focused Button gets it).
@@ -586,6 +591,9 @@ final class NativePlayerViewController: UIViewController {
 	) {
 		let recognizer = UITapGestureRecognizer(target: self, action: action)
 		recognizer.allowedPressTypes = [NSNumber(value: pressType.rawValue)]
+		if pressType != .menu {
+			thumbPressTypes.insert(pressType)
+		}
 		view.addGestureRecognizer(recognizer)
 		if disabledWhilePanelOpen {
 			remoteRecognizers.append(recognizer)
@@ -690,60 +698,33 @@ final class NativePlayerViewController: UIViewController {
 	// Select/Play to commit, Menu to abandon — viewModel.beginScrub already
 	// pauses, endScrub seeks and resumes)
 
-	/// Every press the thumb makes (isThumbPress) reaches the gate as it goes
-	/// down, before its recognizer acts on the release: the pan in progress
-	/// stops there, so the click's roll does not move a scrub the press then
-	/// commits. super keeps the responder chain as it was.
+	/// Every press the thumb makes (thumbPressTypes) reaches the gate as it
+	/// goes down, before its recognizer acts on the release: the pan in
+	/// progress stops there, so the click's roll does not move a scrub the
+	/// press then commits. super keeps the responder chain as it was.
 	override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
-		if Self.isThumbPress(presses) {
+		if presses.contains(where: { thumbPressTypes.contains($0.type) }) {
 			switch remotePan.pressBegan(at: CACurrentMediaTime()) {
 			case .nothing:
 				break
 			case .pan(let travel):
 				TVFocusLog.log.info(
-					"remote pan: stopped by a press inside the dead zone, \(travel.logDescription, privacy: .public)")
-			case .scrub(let armedMillisecondsAgo?):
+					"remote pan: stopped by a press inside the dead zone, \(Self.describe(travel), privacy: .public)")
+			case .scrub(let armedMillisecondsAgo):
 				TVFocusLog.log.info(
 					"remote pan: stopped by a press \(armedMillisecondsAgo, format: .fixed(precision: 0), privacy: .public) ms after it armed the scrub")
-			case .scrub(nil):
-				TVFocusLog.log.info("remote pan: stopped by a press while moving a scrub armed earlier")
 			}
 		}
 		super.pressesBegan(presses, with: event)
 	}
 
-	override func pressesEnded(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
-		if Self.isThumbPress(presses) { remotePan.pressEnded() }
-		super.pressesEnded(presses, with: event)
-	}
-
-	/// A press a recognizer took ends here instead of in pressesEnded.
-	override func pressesCancelled(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
-		if Self.isThumbPress(presses) { remotePan.pressEnded() }
-		super.pressesCancelled(presses, with: event)
-	}
-
-	/// The presses the thumb on the clickpad makes, or makes while resting
-	/// there: its click and edges, and Play/Pause. Menu is none of them: it
-	/// abandons a scrub itself (handleMenuPress).
-	private static let thumbPressTypes: Set<UIPress.PressType> = [
-		.select, .playPause, .upArrow, .downArrow, .leftArrow, .rightArrow,
-	]
-
-	private static func isThumbPress(_ presses: Set<UIPress>) -> Bool {
-		presses.contains { thumbPressTypes.contains($0.type) }
-	}
-
 	@objc private func handlePan(_ gesture: UIPanGestureRecognizer) {
-		let now = CACurrentMediaTime()
 		switch gesture.state {
 		case .began:
 			// The recognizer's own start travel is dropped, as it always was;
 			// the gate counts its dead zone from here.
 			gesture.setTranslation(.zero, in: view)
-			if !remotePan.begin(scrubArmed: viewModel.isScrubbing, at: now) {
-				TVFocusLog.log.info("remote pan: began under a press, ignored")
-			}
+			remotePan.begin(scrubArmed: viewModel.isScrubbing, at: CACurrentMediaTime())
 		case .changed:
 			let translation = gesture.translation(in: view)
 			gesture.setTranslation(.zero, in: view)
@@ -751,18 +732,22 @@ final class NativePlayerViewController: UIViewController {
 				&& viewModel.errorMessage == nil
 			let action = remotePan.move(
 				dx: Double(translation.x), dy: Double(translation.y),
-				velocity: Double(gesture.velocity(in: view).x), canScrub: canScrub, at: now)
+				velocity: Double(gesture.velocity(in: view).x), canScrub: canScrub,
+				at: CACurrentMediaTime())
 			apply(action)
 		case .ended, .cancelled, .failed:
 			// Lifting the finger keeps the scrub armed; consecutive pans
 			// accumulate from the armed position.
-			if let travel = remotePan.end(at: now) {
-				TVFocusLog.log.info(
-					"remote pan: lifted inside the dead zone, \(travel.logDescription, privacy: .public)")
-			}
+			remotePan.end()
 		default:
 			break
 		}
+	}
+
+	/// Net travel and time for the `remote pan:` lines, the numbers that can
+	/// calibrate the gate's dead zone on a real remote.
+	private static func describe(_ travel: TVRemotePanGate.Travel) -> String {
+		String(format: "dx %+.0f dy %+.0f pt in %.0f ms", travel.x, travel.y, travel.milliseconds)
 	}
 
 	private func apply(_ action: TVRemotePanGate.Action) {
@@ -773,7 +758,7 @@ final class NativePlayerViewController: UIViewController {
 			// A predominantly-vertical swipe never scrubs — it summons the
 			// chrome (focus mode) instead.
 			TVFocusLog.log.info(
-				"remote pan: vertical swipe, chrome summoned, \(travel.logDescription, privacy: .public)")
+				"remote pan: vertical swipe, chrome summoned, \(Self.describe(travel), privacy: .public)")
 			if viewModel.errorMessage == nil {
 				viewModel.showControls()
 			}
@@ -781,7 +766,7 @@ final class NativePlayerViewController: UIViewController {
 			// Horizontal swipe with the chrome hidden arms a scrub, which the
 			// swipe's travel so far moves at once.
 			TVFocusLog.log.info(
-				"remote pan: horizontal swipe, scrub armed, \(travel.logDescription, privacy: .public), moves \(seconds, format: .fixed(precision: 1), privacy: .public) s")
+				"remote pan: horizontal swipe, scrub armed, \(Self.describe(travel), privacy: .public), moves \(seconds, format: .fixed(precision: 1), privacy: .public) s")
 			if !viewModel.isScrubbing {
 				viewModel.beginScrub()
 			}

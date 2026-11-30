@@ -3,7 +3,7 @@ import Foundation
 /// What a pan on the Siri Remote's clickpad means to the Apple TV player
 /// while no focusable layer is up (NativePlayerViewController's recognizer
 /// mode). The controller feeds it the pan and the thumb's presses and carries
-/// out exactly what it answers, so tests/native/TVRemotePanGateTests.swift
+/// out what it answers, so tests/native/TVRemotePanGateTests.swift
 /// (scripts/ios/test-tv-remote-pan.sh) checks the decisions the player makes.
 ///
 /// A thumb on the clickpad is not a swipe. It rests there between presses,
@@ -14,21 +14,15 @@ import Foundation
 /// summons the chrome, and a press stops the pan in progress: the rest of
 /// that touch is the press.
 struct TVRemotePanGate {
-	/// How far a pan came, for the log. The dead zone is reasoned, not
-	/// measured; these numbers from a real remote are what can measure it.
+	/// How far a pan came and how long it took, for the log: the dead zone is
+	/// reasoned, not measured, and these numbers from a real remote are what
+	/// can measure it.
 	struct Travel: Equatable {
 		/// Net movement on each axis, in points.
 		var x: Double
 		var y: Double
-		/// The farthest the net movement got along either axis: how close the
-		/// pan came to the dead zone.
-		var peak: Double
 		/// Since the pan began.
 		var milliseconds: Double
-
-		var logDescription: String {
-			String(format: "dx %+.0f dy %+.0f pt, peak %.0f pt, %.0f ms", x, y, peak, milliseconds)
-		}
 	}
 
 	enum Action: Equatable {
@@ -44,14 +38,15 @@ struct TVRemotePanGate {
 
 	/// What a press stopped, for the log.
 	enum Stopped: Equatable {
+		/// No pan, or one moving a scrub an earlier pan armed.
 		case nothing
-		/// A pan still inside the dead zone.
+		/// A pan still inside the dead zone: presses reach the controller during
+		/// a pan, and this is how far a click's roll had come.
 		case pan(Travel)
-		/// A pan driving the scrub, and how long before the press it armed it
-		/// (nil when an earlier pan did). A short time on a click would be a
-		/// click's roll crossing the dead zone; the scrub stays armed for the
-		/// press to act on.
-		case scrub(armedMillisecondsAgo: Double?)
+		/// The pan that armed the scrub, this long before the press. A short time
+		/// on a click is a click's roll crossing the dead zone; the scrub stays
+		/// armed for the press to act on.
+		case scrub(armedMillisecondsAgo: Double)
 	}
 
 	/// How far, in points along one axis, a pan travels before it arms a
@@ -79,33 +74,32 @@ struct TVRemotePanGate {
 		return points * min(panBaseSecondsPerPoint * (1 + boost), panMaxSecondsPerPoint)
 	}
 
+	/// A pan travelling the dead zone. The sums are net, so a tremble back and
+	/// forth never adds up; `seconds` is what the steps would have moved the
+	/// scrub, each at its own velocity.
+	private struct Pending {
+		var x = 0.0
+		var y = 0.0
+		var seconds = 0.0
+		let since: Double
+
+		func travel(at time: Double) -> Travel {
+			Travel(x: x, y: y, milliseconds: (time - since) * 1000)
+		}
+	}
+
 	private enum Phase {
+		/// No pan, or the rest of a touch that does nothing more.
 		case idle
-		/// Travelling the dead zone. The sums are net, so a tremble back and
-		/// forth never adds up; `seconds` is what the steps would have moved
-		/// the scrub, each at its own velocity.
-		case pending(x: Double, y: Double, peak: Double, seconds: Double, since: Double)
+		case pending(Pending)
 		/// Driving the scrub; `armedAt` when this pan armed it.
 		case scrubbing(armedAt: Double?)
-		/// Done for the rest of this touch.
-		case spent
 	}
 
 	private var phase: Phase = .idle
-	private var pressHeld = false
 
-	/// A new pan. Returns false when it began under a press: it is that
-	/// press's roll and does nothing.
-	@discardableResult
-	mutating func begin(scrubArmed: Bool, at time: Double) -> Bool {
-		if pressHeld {
-			phase = .spent
-			return false
-		}
-		phase = scrubArmed
-			? .scrubbing(armedAt: nil)
-			: .pending(x: 0, y: 0, peak: 0, seconds: 0, since: time)
-		return true
+	mutating func begin(scrubArmed: Bool, at time: Double) {
+		phase = scrubArmed ? .scrubbing(armedAt: nil) : .pending(Pending(since: time))
 	}
 
 	/// One step of the pan: `velocity` is the horizontal one, in points/sec.
@@ -113,63 +107,51 @@ struct TVRemotePanGate {
 	/// up); a pan that would scrub then does nothing more.
 	mutating func move(dx: Double, dy: Double, velocity: Double, canScrub: Bool, at time: Double) -> Action {
 		switch phase {
-		case .idle, .spent:
+		case .idle:
 			return .none
 		case .scrubbing:
 			guard canScrub else {
-				phase = .spent
+				phase = .idle
 				return .none
 			}
 			return .moveScrub(seconds: Self.scrubSeconds(points: dx, velocity: velocity))
-		case .pending(let x, let y, let peak, let seconds, let since):
-			let netX = x + dx
-			let netY = y + dy
-			let reach = max(abs(netX), abs(netY))
-			let travel = Travel(x: netX, y: netY, peak: max(peak, reach), milliseconds: (time - since) * 1000)
-			let sum = seconds + Self.scrubSeconds(points: dx, velocity: velocity)
-			guard reach >= Self.deadZonePoints else {
-				phase = .pending(x: netX, y: netY, peak: travel.peak, seconds: sum, since: since)
+		case .pending(var pending):
+			pending.x += dx
+			pending.y += dy
+			pending.seconds += Self.scrubSeconds(points: dx, velocity: velocity)
+			guard max(abs(pending.x), abs(pending.y)) >= Self.deadZonePoints else {
+				phase = .pending(pending)
 				return .none
 			}
-			if abs(netY) > abs(netX) {
-				phase = .spent
-				return .showControls(travel)
+			if abs(pending.y) > abs(pending.x) {
+				phase = .idle
+				return .showControls(pending.travel(at: time))
 			}
 			guard canScrub else {
-				phase = .spent
+				phase = .idle
 				return .none
 			}
 			phase = .scrubbing(armedAt: time)
-			return .beginScrub(seconds: sum, travel)
+			return .beginScrub(seconds: pending.seconds, pending.travel(at: time))
 		}
 	}
 
-	/// The thumb lifted. A scrub stays armed; the next pan drives it. Returns
-	/// the travel of a pan that never left the dead zone, for the log.
-	@discardableResult
-	mutating func end(at time: Double) -> Travel? {
-		defer { phase = .idle }
-		guard case .pending(let x, let y, let peak, _, let since) = phase else { return nil }
-		return Travel(x: x, y: y, peak: peak, milliseconds: (time - since) * 1000)
+	/// The thumb lifted. A scrub stays armed; the next pan drives it.
+	mutating func end() {
+		phase = .idle
 	}
 
-	/// A press the thumb makes: the pan in progress stops for the rest of its
-	/// touch, and a pan beginning before the press ends is the press too.
+	/// A press the thumb makes: the pan in progress does nothing more for the
+	/// rest of its touch.
 	mutating func pressBegan(at time: Double) -> Stopped {
-		pressHeld = true
+		defer { phase = .idle }
 		switch phase {
-		case .idle, .spent:
+		case .idle, .scrubbing(armedAt: nil):
 			return .nothing
-		case .pending(let x, let y, let peak, _, let since):
-			phase = .spent
-			return .pan(Travel(x: x, y: y, peak: peak, milliseconds: (time - since) * 1000))
-		case .scrubbing(let armedAt):
-			phase = .spent
-			return .scrub(armedMillisecondsAgo: armedAt.map { (time - $0) * 1000 })
+		case .pending(let pending):
+			return .pan(pending.travel(at: time))
+		case .scrubbing(let armedAt?):
+			return .scrub(armedMillisecondsAgo: (time - armedAt) * 1000)
 		}
-	}
-
-	mutating func pressEnded() {
-		pressHeld = false
 	}
 }
