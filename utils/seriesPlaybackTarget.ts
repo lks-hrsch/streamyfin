@@ -1,6 +1,7 @@
 import type { BaseItemDto } from "@jellyfin/sdk/lib/generated-client";
 import type { TFunction } from "i18next";
 import { episodeCode } from "@/utils/episodeLabel";
+import { playableQueueItems } from "@/utils/jellyfin/media/isPlayableItem";
 
 const isSpecial = (episode: BaseItemDto) => episode.ParentIndexNumber === 0;
 
@@ -9,7 +10,9 @@ const isSpecial = (episode: BaseItemDto) => episode.ParentIndexNumber === 0;
  *
  * Episodes must be supplied in playback order. A resumable episode wins,
  * followed by the first unplayed episode, then the first episode when the
- * series is complete.
+ * series is complete. Only among those there is something to play of: a
+ * placeholder of a missing episode is never the target, for the phone's Play,
+ * the TV's label or the season a series page opens on alike.
  *
  * Specials (season 0) count after every numbered season. The series page
  * sorts them first, and the server's Next up leaves them out unless the
@@ -20,9 +23,10 @@ const isSpecial = (episode: BaseItemDto) => episode.ParentIndexNumber === 0;
 export const getSeriesPlaybackTarget = (
   episodes: readonly BaseItemDto[],
 ): BaseItemDto | undefined => {
+  const playable = playableQueueItems(episodes);
   const ordered = [
-    ...episodes.filter((episode) => !isSpecial(episode)),
-    ...episodes.filter(isSpecial),
+    ...playable.filter((episode) => !isSpecial(episode)),
+    ...playable.filter(isSpecial),
   ];
   return (
     ordered.find(

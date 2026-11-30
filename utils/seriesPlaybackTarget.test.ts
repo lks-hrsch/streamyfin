@@ -96,6 +96,24 @@ describe("getSeriesPlaybackTarget", () => {
     ).toBe("second");
   });
 
+  // The row filtered them out, but the page's initial season and the TV's
+  // label took the raw list: across a season boundary the season opened and
+  // the episode named could disagree, and the TV named a missing episode.
+  test("never targets a placeholder of a missing episode", () => {
+    const missing = {
+      ...episode("s1e2", 1, false),
+      LocationType: "Virtual",
+    } as BaseItemDto;
+    expect(
+      getSeriesPlaybackTarget([
+        episode("s1e1", 1, true),
+        missing,
+        episode("s2e1", 2, false),
+      ])?.Id,
+    ).toBe("s2e1");
+    expect(getSeriesPlaybackTarget([missing])).toBeUndefined();
+  });
+
   test("continues a special in progress", () => {
     expect(
       getSeriesPlaybackTarget([

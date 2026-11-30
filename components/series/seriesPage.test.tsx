@@ -43,7 +43,6 @@ jest.mock("@/providers/DownloadProvider", () => ({
 }));
 jest.mock("@/hooks/useShuffleQueue", () => ({
   useShuffleQueue: () => ({ startShuffle: () => {} }),
-  playableQueueItems: () => [],
 }));
 jest.mock("@/hooks/useLeaveWhenGone", () => ({ useLeaveWhenGone: () => {} }));
 jest.mock("react-i18next", () => ({

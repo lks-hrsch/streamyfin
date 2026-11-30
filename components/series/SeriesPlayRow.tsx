@@ -6,7 +6,6 @@ import { Text } from "@/components/common/Text";
 import { PlayButton } from "@/components/PlayButton";
 import { useDefaultPlayOptions } from "@/hooks/useDefaultPlaySettings";
 import { useImageColorsReturn } from "@/hooks/useImageColorsReturn";
-import { playableQueueItems } from "@/hooks/useShuffleQueue";
 import { useVersionPlayItem } from "@/hooks/useVersionPlayItem";
 import { useSettings } from "@/utils/atoms/settings";
 import { episodeCode } from "@/utils/episodeLabel";
@@ -25,9 +24,8 @@ export const SeriesPlayRow: React.FC<{
 }> = ({ item, episodes }) => {
   const { settings } = useSettings();
   const colors = useImageColorsReturn({ item });
-  // A placeholder of a missing episode has nothing to play.
   const target = useMemo(
-    () => episodes && getSeriesPlaybackTarget(playableQueueItems(episodes)),
+    () => episodes && getSeriesPlaybackTarget(episodes),
     [episodes],
   );
   const selectedOptions = useDefaultPlayOptions(target, settings);
