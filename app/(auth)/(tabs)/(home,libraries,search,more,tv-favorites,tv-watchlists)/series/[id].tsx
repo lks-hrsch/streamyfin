@@ -261,7 +261,11 @@ const page: React.FC = () => {
           {/* The episode the series is at, played from here: Next up's
               card only opened its page. Covered by
               components/series/SeriesPlayRow.test.tsx. */}
-          <SeriesPlayRow item={item} episodes={allEpisodes} />
+          <SeriesPlayRow
+            item={item}
+            episodes={allEpisodes}
+            isLoading={isLoading}
+          />
           {!isOffline && (
             <View className='mb-4'>
               <NextUp seriesId={seriesId} />

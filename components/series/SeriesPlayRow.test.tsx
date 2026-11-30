@@ -88,7 +88,10 @@ const episode = (
 
 const renderRow = (
   episodes: BaseItemDto[] | undefined,
-  { offline = false }: { offline?: boolean } = {},
+  {
+    offline = false,
+    isLoading = false,
+  }: { offline?: boolean; isLoading?: boolean } = {},
 ) => {
   const client = new QueryClient({
     defaultOptions: {
@@ -97,15 +100,18 @@ const renderRow = (
   });
   // A Jellyfin 12 server, which keeps a resume point per version.
   client.setQueryData(["jellyfin", "serverInfo"], { Version: "12.0.0" });
-  return render(<SeriesPlayRow item={series} episodes={episodes} />, {
-    wrapper: ({ children }: { children: ReactNode }) => (
-      <QueryClientProvider client={client}>
-        <OfflineModeProvider isOffline={offline}>
-          <GlobalModalProvider>{children}</GlobalModalProvider>
-        </OfflineModeProvider>
-      </QueryClientProvider>
-    ),
-  });
+  return render(
+    <SeriesPlayRow item={series} episodes={episodes} isLoading={isLoading} />,
+    {
+      wrapper: ({ children }: { children: ReactNode }) => (
+        <QueryClientProvider client={client}>
+          <OfflineModeProvider isOffline={offline}>
+            <GlobalModalProvider>{children}</GlobalModalProvider>
+          </OfflineModeProvider>
+        </QueryClientProvider>
+      ),
+    },
+  );
 };
 
 const pressPlay = () =>
@@ -221,10 +227,17 @@ describe("SeriesPlayRow", () => {
   // Next up sits below: a row that appeared once the episodes were in
   // pushed it down under the user's thumb.
   it("holds its place while the episodes load", async () => {
-    await renderRow(undefined);
+    await renderRow(undefined, { isLoading: true });
 
     expect(screen.getByTestId("series-play-placeholder")).toBeTruthy();
     expect(screen.queryByLabelText("accessibility.play_button")).toBeNull();
+  });
+
+  // A placeholder that stayed after a failed load read as a disabled Play.
+  it("draws nothing once the episodes failed to load", async () => {
+    await renderRow(undefined, { isLoading: false });
+
+    expect(screen.toJSON()).toBeNull();
   });
 
   it("draws nothing once it is known there is nothing to play", async () => {

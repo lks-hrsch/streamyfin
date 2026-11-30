@@ -21,7 +21,9 @@ export const SeriesPlayRow: React.FC<{
   item: BaseItemDto;
   /** Every episode of the series in playback order, undefined until known. */
   episodes: BaseItemDto[] | undefined;
-}> = ({ item, episodes }) => {
+  /** While the episodes load; a failed load leaves them undefined after. */
+  isLoading: boolean;
+}> = ({ item, episodes, isLoading }) => {
   const { settings } = useSettings();
   const colors = useImageColorsReturn({ item });
   const target = useMemo(
@@ -35,7 +37,9 @@ export const SeriesPlayRow: React.FC<{
     selectedOptions.mediaSource?.Id,
   );
 
-  if (episodes && !playItem) return null;
+  // Nothing to play, or episodes that failed to load: a placeholder kept
+  // after that would read as a disabled Play.
+  if (!isLoading && !playItem) return null;
 
   return (
     <View className='px-4 mb-4'>
