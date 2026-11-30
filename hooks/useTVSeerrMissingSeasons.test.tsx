@@ -140,6 +140,8 @@ describe("useTVSeerrMissingSeasons", () => {
 
     expect(result.current.seasons).toEqual([]);
     expect(result.current.offersRequest).toBe(false);
+    // The page's approve and decline read these, whatever the library holds.
+    expect(result.current.details).toBe(mockDetails);
   });
 
   // Android TV leaves nothing focused once a sheet's route is gone, and the

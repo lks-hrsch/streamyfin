@@ -43,7 +43,6 @@ export const SeerrMissingSeasons: React.FC<{
   const { t } = useTranslation();
   const {
     details,
-    title: seerrTitle,
     held,
     seasons,
     offersRequest,
@@ -53,8 +52,8 @@ export const SeerrMissingSeasons: React.FC<{
   const sheetRef = useRef<BottomSheetModalMethods>(null);
 
   // Nothing missing: a request that still waits is all there is to show.
-  if (!details) {
-    return <SeerrPendingRequest details={seerrTitle} className='px-4 mb-4' />;
+  if (!details || seasons.length === 0) {
+    return <SeerrPendingRequest details={details} className='px-4 mb-4' />;
   }
 
   const title = item.Name ?? details.name;

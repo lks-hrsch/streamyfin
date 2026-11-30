@@ -577,7 +577,7 @@ export const TVSeriesPage: React.FC<TVSeriesPageProps> = ({
               offersRequest={seerr.offersRequest}
             />
             <TVSeerrPendingRequest
-              details={seerr.title}
+              details={seerr.details}
               disabled={isSeasonModalVisible}
               fallbackFocus={playButtonRef}
               style={{ marginTop: scaleSize(16) }}

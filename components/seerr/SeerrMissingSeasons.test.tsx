@@ -5,7 +5,6 @@ import { SeerrMissingSeasons } from "./SeerrMissingSeasons";
 
 const mockMissing: {
   details?: TvDetails;
-  title?: TvDetails;
   held?: ReadonlySet<number>;
   seasons: MissingSeason[];
   offersRequest: boolean;
@@ -105,14 +104,12 @@ describe("SeerrMissingSeasons", () => {
   test("still offers the decision on a request when nothing is missing", async () => {
     // The library can hold a season in full while its request still waits;
     // the series opens on this page now, not on Seerr's.
-    mockMissing.details = undefined;
-    mockMissing.title = { id: 1399 } as TvDetails;
+    mockMissing.details = { id: 1399 } as TvDetails;
     mockMissing.seasons = [];
     await show();
 
     expect(screen.queryByText("seerr.series_page.missing_seasons")).toBeNull();
     expect(screen.getByText("pending for 1399")).toBeTruthy();
-    mockMissing.title = undefined;
   });
 
   test("lists each missing season with where it stands", async () => {
