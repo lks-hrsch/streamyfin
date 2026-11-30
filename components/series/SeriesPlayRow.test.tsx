@@ -138,7 +138,7 @@ describe("SeriesPlayRow", () => {
       episode("e3", 3),
     ]);
 
-    expect(screen.getByText("S1:E2 · Episode 2")).toBeTruthy();
+    expect(screen.getByText("S1:E2 - Episode 2")).toBeTruthy();
     await pressPlay();
     expect(played()).toMatchObject({
       itemId: "e2",
@@ -156,7 +156,7 @@ describe("SeriesPlayRow", () => {
       episode("e2", 2, { PlaybackPositionTicks: 6_000_000_000 }),
     ]);
 
-    expect(screen.getByText("S1:E2 · Episode 2")).toBeTruthy();
+    expect(screen.getByText("S1:E2 - Episode 2")).toBeTruthy();
     await pressPlay();
     expect(played()).toMatchObject({
       itemId: "e2",
@@ -172,7 +172,7 @@ describe("SeriesPlayRow", () => {
       episode("e2", 2),
     ]);
 
-    expect(screen.getByText("S1:E2 · Episode 2")).toBeTruthy();
+    expect(screen.getByText("S1:E2 - Episode 2")).toBeTruthy();
   });
 
   // The file holds the tracks it was pulled with only: the server's default

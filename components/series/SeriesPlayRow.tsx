@@ -2,13 +2,13 @@ import type { BaseItemDto } from "@jellyfin/sdk/lib/generated-client";
 import type React from "react";
 import { useMemo } from "react";
 import { View } from "react-native";
+import { cardSubtitle } from "@/components/cards/CardData";
 import { Text } from "@/components/common/Text";
 import { PlayButton } from "@/components/PlayButton";
 import { useDefaultPlayOptions } from "@/hooks/useDefaultPlaySettings";
 import { useImageColorsReturn } from "@/hooks/useImageColorsReturn";
 import { useVersionPlayItem } from "@/hooks/useVersionPlayItem";
 import { useSettings } from "@/utils/atoms/settings";
-import { episodeCode } from "@/utils/episodeLabel";
 import { getSeriesPlaybackTarget } from "@/utils/seriesPlaybackTarget";
 
 /**
@@ -43,11 +43,10 @@ export const SeriesPlayRow: React.FC<{
 
   return (
     <View className='px-4 mb-4'>
-      {/* A space while loading keeps the line's height. */}
+      {/* "S1:E3 - Lord Snow", as a card names it. A space while loading
+          keeps the line's height. */}
       <Text className='opacity-50 mb-2' numberOfLines={1}>
-        {target
-          ? [episodeCode(target), target.Name].filter(Boolean).join(" · ")
-          : " "}
+        {(target && cardSubtitle(target, target.Name ?? "")) || " "}
       </Text>
       <View className='flex flex-row'>
         {playItem ? (
