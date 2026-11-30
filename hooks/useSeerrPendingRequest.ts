@@ -5,19 +5,14 @@ import { toast } from "sonner-native";
 import { useSeerr } from "@/hooks/useSeerr";
 import { useSeerrTitle } from "@/hooks/useSeerrTitle";
 import { writeErrorLog } from "@/utils/log";
-import { hasPermission, Permission } from "@/utils/seerr/permissions";
+import { canManageRequests } from "@/utils/seerr/permissions";
 import {
   type MediaRequest,
   MediaRequestStatus,
   type MovieDetails,
   type TvDetails,
-  type User,
 } from "@/utils/seerr/types";
 import { createSubmission } from "@/utils/submission";
-
-/** Whether the Seerr user decides on requests (MANAGE_REQUESTS). */
-const decidesRequests = (user: User | undefined) =>
-  !!user && hasPermission(Permission.MANAGE_REQUESTS, user.permissions);
 
 /**
  * Seerr's details of a library movie or series, for the decision on a
@@ -28,7 +23,9 @@ export const useSeerrDetailsToDecide = (
   item: Pick<BaseItemDto, "Type" | "ProviderIds"> | null | undefined,
 ) => {
   const { seerrUser } = useSeerr();
-  return useSeerrTitle(decidesRequests(seerrUser) ? item : undefined).details;
+  return useSeerrTitle(
+    canManageRequests(seerrUser?.permissions) ? item : undefined,
+  ).details;
 };
 
 /**
@@ -49,7 +46,7 @@ export const useSeerrPendingRequest = (
   // the second would read as the first failing.
   const submission = useRef(createSubmission()).current;
 
-  const canManage = decidesRequests(seerrUser);
+  const canManage = canManageRequests(seerrUser?.permissions);
   const request = useMemo(
     () =>
       details?.mediaInfo?.requests?.find(
@@ -103,7 +100,6 @@ export const useSeerrPendingRequest = (
 
   if (!canManage || !request) return undefined;
   return {
-    request,
     requestedBy:
       request.requestedBy?.displayName ||
       request.requestedBy?.username ||
