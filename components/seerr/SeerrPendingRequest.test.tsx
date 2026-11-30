@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
+  act,
   fireEvent,
   render,
   screen,
@@ -119,6 +120,33 @@ describe("SeerrPendingRequest", () => {
     );
     expect(mockApprove).toHaveBeenCalledTimes(1);
     expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  it("takes no second decision while the title is read again", async () => {
+    // Seerr's answer came before the page read the title again: until then
+    // the block stayed, Decline still took a press, and both calls went out
+    // with a success toast each.
+    let refreshed: (value?: unknown) => void = () => {};
+    mockRefresh.mockReturnValueOnce(
+      new Promise((resolve) => {
+        refreshed = resolve;
+      }),
+    );
+    await render(<SeerrPendingRequest details={gameOfThrones} />);
+    await fireEvent.press(screen.getByText("seerr.approve"));
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith(
+        "seerr.toasts.request_approved",
+      ),
+    );
+
+    await fireEvent.press(screen.getByText("seerr.decline"));
+    expect(mockDecline).not.toHaveBeenCalled();
+
+    // Once the title is read again, a request still waiting can be decided.
+    await act(async () => refreshed());
+    await fireEvent.press(screen.getByText("seerr.decline"));
+    await waitFor(() => expect(mockDecline).toHaveBeenCalledWith(3));
   });
 
   it("keeps the spacing its page asks for", async () => {

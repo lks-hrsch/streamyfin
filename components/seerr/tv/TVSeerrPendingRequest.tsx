@@ -21,7 +21,7 @@ import type { MovieDetails, TvDetails } from "@/utils/seerr/types";
 
 interface Props {
   details: MovieDetails | TvDetails | undefined;
-  onDecided?: () => void;
+  onDecided?: () => unknown;
   disabled?: boolean;
   /** Where the focus goes once a decision has taken the buttons away. */
   fallbackFocus?: ViewInstance | null;
@@ -51,8 +51,8 @@ export const TVSeerrPendingRequest: React.FC<Props> = ({
   fallbackRef.current = fallbackFocus;
   const restoreFocus = useTVFocusRestore();
   const decided = useCallback(() => {
-    onDecided?.();
     restoreFocus(() => fallbackRef.current);
+    return onDecided?.();
   }, [onDecided, restoreFocus]);
   const pending = useSeerrPendingRequest(details, decided);
   if (!pending) return null;

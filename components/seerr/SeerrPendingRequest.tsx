@@ -19,7 +19,7 @@ import type { MovieDetails, TvDetails } from "@/utils/seerr/types";
  */
 export const SeerrPendingRequest: React.FC<{
   details: MovieDetails | TvDetails | undefined;
-  onDecided?: () => void;
+  onDecided?: () => unknown;
   /** Arrives as `style` (nativewind-classname-arrives-as-style). */
   className?: string;
   style?: StyleProp<ViewStyle>;

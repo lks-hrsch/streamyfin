@@ -36,14 +36,19 @@ export const useSeerrDetailsToDecide = (
  */
 export const useSeerrPendingRequest = (
   details: MovieDetails | TvDetails | undefined,
-  /** Called once Seerr took the decision, for the page to read the title again. */
-  onDecided?: () => void,
+  /**
+   * Called once Seerr took the decision, for the page to read the title
+   * again: a promise holds the next decision until it settles.
+   */
+  onDecided?: () => unknown,
 ) => {
   const { t } = useTranslation();
   const { seerrApi, seerrUser, refreshAfterRequest } = useSeerr();
-  // One decision at a time: a double tap, or the second press Android TV can
-  // deliver in the same batch, would send it again, and Seerr's refusal of
-  // the second would read as the first failing.
+  // One decision at a time, until the page has read the title again: a
+  // double tap, or the second press Android TV can deliver in the same
+  // batch, would send it again, and so would Decline pressed after Approve
+  // while the block is still on screen. Seerr's refusal of the second read
+  // as the first failing, and an accepted second showed a second toast.
   const submission = useRef(createSubmission()).current;
 
   const canManage = canManageRequests(seerrUser?.permissions);
@@ -62,21 +67,6 @@ export const useSeerrPendingRequest = (
         await (approve
           ? seerrApi?.approveRequest(request.id)
           : seerrApi?.declineRequest(request.id));
-        toast.success(
-          t(
-            approve
-              ? "seerr.toasts.request_approved"
-              : "seerr.toasts.request_declined",
-          ),
-        );
-        onDecided?.();
-        // The cards and rows that show the request; the title itself comes
-        // again through onDecided or, on a library page, with these.
-        refreshAfterRequest(
-          details && request.type
-            ? { mediaType: request.type, mediaId: details.id }
-            : undefined,
-        );
       } catch (error) {
         toast.error(
           t(
@@ -89,6 +79,28 @@ export const useSeerrPendingRequest = (
           `Failed to ${approve ? "approve" : "decline"} Seerr request`,
           error,
         );
+        submission.finish();
+        return;
+      }
+      toast.success(
+        t(
+          approve
+            ? "seerr.toasts.request_approved"
+            : "seerr.toasts.request_declined",
+        ),
+      );
+      // The title through onDecided or, on a library page, with the cards
+      // and rows that show the request. A failed refresh is no failed
+      // decision: it only lets the next one through.
+      try {
+        await Promise.allSettled([
+          onDecided?.(),
+          refreshAfterRequest(
+            details && request.type
+              ? { mediaType: request.type, mediaId: details.id }
+              : undefined,
+          ),
+        ]);
       } finally {
         submission.finish();
       }
