@@ -36,10 +36,8 @@ import { BACKGROUND_IMAGE_TRANSITION } from "@/constants/Values";
 import useRouter from "@/hooks/useAppRouter";
 import { useSeerr } from "@/hooks/useSeerr";
 import { useSeerrRequestOffer } from "@/hooks/useSeerrRequestOffer";
-import { useTVIssueModal } from "@/hooks/useTVIssueModal";
 import { useTVRequestModal } from "@/hooks/useTVRequestModal";
 import { useTVSeasonSelectModal } from "@/hooks/useTVSeasonSelectModal";
-import { canCreateIssues } from "@/utils/seerr/permissions";
 import { seasonsWithStatus } from "@/utils/seerr/seasons";
 import type {
   MediaRequestBody,
@@ -181,13 +179,14 @@ export const TVSeerrPage: React.FC = () => {
     mediaType: MediaType;
   } & Partial<MovieResult | TvResult | MovieDetails | TvDetails>;
 
-  const { seerrApi, seerrUser, requestMedia, getTitle, getYear } = useSeerr();
+  const { seerrApi, requestMedia, getTitle, getYear } = useSeerr();
   const { showRequestModal } = useTVRequestModal();
   const { showSeasonSelectModal } = useTVSeasonSelectModal();
-  const { showIssueModal } = useTVIssueModal();
 
   // Refs for TVFocusGuideView destinations (useState triggers re-render when set)
-  const [playButtonRef, setPlayButtonRef] = useState<ViewInstance | null>(null);
+  const [requestButtonRef, setRequestButtonRef] = useState<ViewInstance | null>(
+    null,
+  );
   const [firstCastCardRef, setFirstCastCardRef] = useState<ViewInstance | null>(
     null,
   );
@@ -354,12 +353,6 @@ export const TVSeerrPage: React.FC = () => {
     },
     [router],
   );
-
-  const hasJellyfinMedia = !!details?.mediaInfo?.jellyfinMediaId;
-  // Only for those Seerr takes an issue from: anyone else would fill in the
-  // sheet to be refused.
-  const offersIssueReport =
-    hasJellyfinMedia && canCreateIssues(seerrUser?.permissions);
 
   if (isLoading || isFetching) {
     return (
@@ -583,7 +576,7 @@ export const TVSeerrPage: React.FC = () => {
                   }
                   variant='secondary'
                   hasTVPreferredFocus
-                  refSetter={setPlayButtonRef}
+                  refSetter={setRequestButtonRef}
                   scaleAmount={1.01}
                 >
                   <View style={{ marginRight: 8 }}>
@@ -599,39 +592,6 @@ export const TVSeerrPage: React.FC = () => {
                     {requestMore
                       ? t("seerr.request_more")
                       : t("seerr.request_button")}
-                  </Text>
-                </TVButton>
-              )}
-
-              {/* Report an issue in Seerr's yellow, as on the phone, shaped
-                  like the buttons beside it. */}
-              {offersIssueReport && details?.mediaInfo?.id !== undefined && (
-                <TVButton
-                  variant='warning'
-                  // The first of the row when there is nothing to request.
-                  hasTVPreferredFocus={!offersRequest}
-                  refSetter={!offersRequest ? setPlayButtonRef : undefined}
-                  onPress={() =>
-                    showIssueModal({
-                      title: mediaTitle,
-                      mediaId: details.mediaInfo!.id,
-                    })
-                  }
-                >
-                  <Ionicons
-                    name='warning-outline'
-                    size={24}
-                    color='#FFFFFF'
-                    style={{ marginRight: 8 }}
-                  />
-                  <Text
-                    style={{
-                      fontSize: typography.callout,
-                      fontWeight: "bold",
-                      color: "#FFFFFF",
-                    }}
-                  >
-                    {t("seerr.report_issue_button")}
                   </Text>
                 </TVButton>
               )}
@@ -656,16 +616,18 @@ export const TVSeerrPage: React.FC = () => {
             }}
           />
         )}
-        {mediaType === MediaType.TV && firstSeasonCardRef && playButtonRef && (
-          <TVFocusGuideView
-            destinations={[playButtonRef]}
-            style={{
-              height: 1,
-              width: windowWidth,
-              marginLeft: -(insets.left + 80),
-            }}
-          />
-        )}
+        {mediaType === MediaType.TV &&
+          firstSeasonCardRef &&
+          requestButtonRef && (
+            <TVFocusGuideView
+              destinations={[requestButtonRef]}
+              style={{
+                height: 1,
+                width: windowWidth,
+                marginLeft: -(insets.left + 80),
+              }}
+            />
+          )}
 
         {/* Seasons, as the phone lists them */}
         {mediaType === MediaType.TV && details && (
@@ -707,9 +669,9 @@ export const TVSeerrPage: React.FC = () => {
             )}
             {/* Upward: cast → action buttons. A series' seasons sit in
                 between, so there the focus goes up to them on its own. */}
-            {!firstSeasonCardRef && playButtonRef && (
+            {!firstSeasonCardRef && requestButtonRef && (
               <TVFocusGuideView
-                destinations={[playButtonRef]}
+                destinations={[requestButtonRef]}
                 style={{
                   height: 1,
                   width: windowWidth,

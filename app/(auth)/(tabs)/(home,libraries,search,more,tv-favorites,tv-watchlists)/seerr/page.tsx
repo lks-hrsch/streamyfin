@@ -5,7 +5,7 @@ import { useLocalSearchParams, useNavigation } from "expo-router";
 import type React from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Platform, TouchableOpacity, View } from "react-native";
+import { Platform, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Button } from "@/components/Button";
 import { Image } from "@/components/common/ServerImage";
@@ -18,16 +18,11 @@ import { AwaitTitleButton } from "@/components/seerr/AwaitTitleButton";
 import Cast from "@/components/seerr/Cast";
 import DetailFacts from "@/components/seerr/DetailFacts";
 import RequestModal from "@/components/seerr/RequestModal";
-import {
-  SeerrIssueSheet,
-  type SeerrIssueSheetRef,
-} from "@/components/seerr/SeerrIssueSheet";
 import { SeerrPendingRequest } from "@/components/seerr/SeerrPendingRequest";
 import { SeerrRequestIcon } from "@/components/seerr/SeerrRequestIcon";
 import { TVSeerrPage } from "@/components/seerr/tv";
 import SeerrSeasons from "@/components/series/SeerrSeasons";
 import { ItemActions } from "@/components/series/SeriesActions";
-import { SeerrIssueColors } from "@/constants/Colors";
 import { SEERR_BACKDROP_SIZE } from "@/constants/Seerr";
 import {
   BACKGROUND_IMAGE_TRANSITION,
@@ -37,7 +32,6 @@ import { useDismissKeyboardOnLeave } from "@/hooks/useDismissKeyboardOnLeave";
 import { useSeerr } from "@/hooks/useSeerr";
 import { useSeerrRequestOffer } from "@/hooks/useSeerrRequestOffer";
 import { ANIME_KEYWORD_ID } from "@/utils/seerr/data";
-import { canCreateIssues } from "@/utils/seerr/permissions";
 import type {
   MediaRequestBody,
   MovieDetails,
@@ -68,7 +62,6 @@ const MobilePage: React.FC = () => {
 
   const [requestBody, _setRequestBody] = useState<MediaRequestBody>();
   const advancedReqModalRef = useRef<BottomSheetModalMethods>(null);
-  const issueSheetRef = useRef<SeerrIssueSheetRef>(null);
 
   const {
     data: details,
@@ -144,13 +137,6 @@ const MobilePage: React.FC = () => {
       });
     }
   }, [details]);
-
-  // Set once Seerr has found the title in the library.
-  const jellyfinMediaId = details?.mediaInfo?.jellyfinMediaId;
-  // Only for those Seerr takes an issue from: anyone else would fill in the
-  // sheet to be refused.
-  const offersIssueReport =
-    !!jellyfinMediaId && canCreateIssues(seerrUser?.permissions);
 
   return (
     <View
@@ -245,47 +231,20 @@ const MobilePage: React.FC = () => {
                   className='mt-4'
                 />
               ) : (
-                (offersRequest || offersIssueReport) && (
-                  // As on Seerr's page: request, then the issue report as a
-                  // button of its own icon.
-                  <View className='flex flex-row mt-4' style={{ gap: 8 }}>
-                    {offersRequest && (
-                      <Button
-                        color='purple'
-                        className='flex-1'
-                        onPress={request}
-                        iconLeft={<SeerrRequestIcon />}
-                      >
-                        <Text className='text-sm'>
-                          {requestMore
-                            ? t("seerr.request_more")
-                            : t("seerr.request_button")}
-                        </Text>
-                      </Button>
-                    )}
-                    {offersIssueReport && !Platform.isTV && (
-                      <TouchableOpacity
-                        accessibilityRole='button'
-                        accessibilityLabel={t("seerr.report_issue_button")}
-                        onPress={() => issueSheetRef.current?.present()}
-                        style={{
-                          aspectRatio: 1,
-                          alignSelf: "stretch",
-                          alignItems: "center",
-                          justifyContent: "center",
-                          borderRadius: 12,
-                          borderWidth: 1,
-                          borderColor: SeerrIssueColors.border,
-                          backgroundColor: SeerrIssueColors.background,
-                        }}
-                      >
-                        <Ionicons
-                          name='warning-outline'
-                          size={20}
-                          color='white'
-                        />
-                      </TouchableOpacity>
-                    )}
+                offersRequest && (
+                  <View className='flex flex-row mt-4'>
+                    <Button
+                      color='purple'
+                      className='flex-1'
+                      onPress={request}
+                      iconLeft={<SeerrRequestIcon />}
+                    >
+                      <Text className='text-sm'>
+                        {requestMore
+                          ? t("seerr.request_more")
+                          : t("seerr.request_button")}
+                      </Text>
+                    </Button>
                   </View>
                 )
               )}
@@ -296,9 +255,7 @@ const MobilePage: React.FC = () => {
                   details={details}
                   mediaType={mediaType}
                   seerrUserId={seerrUser?.id}
-                  className={
-                    offersRequest || offersIssueReport ? "mt-2" : "mt-4"
-                  }
+                  className={offersRequest ? "mt-2" : "mt-4"}
                 />
               )}
               <SeerrPendingRequest
@@ -348,14 +305,6 @@ const MobilePage: React.FC = () => {
         }}
         onDismiss={() => _setRequestBody(undefined)}
       />
-      {!Platform.isTV && (
-        // This is till it's fixed because the menu isn't selectable on TV
-        <SeerrIssueSheet
-          ref={issueSheetRef}
-          mediaId={details?.mediaInfo?.id}
-          ready={!!result.id}
-        />
-      )}
     </View>
   );
 };
