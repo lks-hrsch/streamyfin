@@ -32,10 +32,6 @@ jest.mock("@/components/cards/CardData", () => ({
   buildItemCards: (items: { Id: string; Name: string }[]) =>
     items.map((item) => ({ id: item.Id, title: item.Name })),
 }));
-jest.mock("@/components/common/TouchableItemRouter", () => ({
-  getItemNavigation: (item: { Id: string; Type?: string }) =>
-    item.Type === "Series" ? `/series/${item.Id}` : `/items/page?id=${item.Id}`,
-}));
 // The row stands in as its cards: each a pressable title, its overlay inside.
 jest.mock("@/components/cards/CardRow", () => {
   const { Pressable, Text, View } = jest.requireActual("react-native");
@@ -110,7 +106,10 @@ describe("PersonFilmographyRow", () => {
     await render(<PersonFilmographyRow title='Movies' entries={entries} />);
 
     await fireEvent.press(screen.getByText("The Matrix"));
-    expect(mockPush).toHaveBeenLastCalledWith("/items/page?id=jf-603");
+    expect(mockPush).toHaveBeenLastCalledWith({
+      pathname: "/items/page",
+      params: { id: "jf-603" },
+    });
 
     await fireEvent.press(screen.getByText("The Matrix Revolutions"));
     expect(mockPush).toHaveBeenLastCalledWith(
@@ -159,10 +158,16 @@ describe("PersonFilmographyRow", () => {
     );
 
     await fireEvent.press(screen.getByText("American Horror Story"));
-    expect(mockPush).toHaveBeenLastCalledWith("/series/jf-ahs");
+    expect(mockPush).toHaveBeenLastCalledWith({
+      pathname: "/series/[id]",
+      params: { id: "jf-ahs" },
+    });
 
     await fireEvent.press(screen.getByText("The Matrix"));
-    expect(mockPush).toHaveBeenLastCalledWith("/items/page?id=jf-603");
+    expect(mockPush).toHaveBeenLastCalledWith({
+      pathname: "/items/page",
+      params: { id: "jf-603" },
+    });
   });
 
   // Seerr keeps a deleted title's Jellyfin id while it is fetched again.

@@ -25,10 +25,12 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ItemImage } from "@/components/common/ItemImage";
 import { Text } from "@/components/common/Text";
 import { getItemNavigation } from "@/components/common/TouchableItemRouter";
+import { TVLibraryIssueButton } from "@/components/seerr/tv/TVLibraryIssueButton";
 import {
   TVSeerrMissingSeasons,
   TVSeerrRequestSeasonsButton,
 } from "@/components/seerr/tv/TVSeerrMissingSeasons";
+import { TVSeerrPendingRequest } from "@/components/seerr/tv/TVSeerrPendingRequest";
 import { episodeRowState } from "@/components/series/episodeRowState";
 import { seasonIndexAtom } from "@/components/series/SeasonPicker";
 import { TVEpisodeList } from "@/components/series/TVEpisodeList";
@@ -561,11 +563,24 @@ export const TVSeriesPage: React.FC<TVSeriesPageProps> = ({
                   refSetter={seerr.setButtonRef}
                 />
               )}
+
+              {/* Last: a sheet of its own, for the series as a whole.
+                  Nothing offline or without Seerr. */}
+              <TVLibraryIssueButton
+                item={item}
+                disabled={isSeasonModalVisible}
+              />
             </View>
 
             <TVSeerrMissingSeasons
               seasons={seerr.seasons}
               offersRequest={seerr.offersRequest}
+            />
+            <TVSeerrPendingRequest
+              details={seerr.details}
+              disabled={isSeasonModalVisible}
+              fallbackFocus={playButtonRef}
+              style={{ marginTop: scaleSize(16) }}
             />
           </View>
 

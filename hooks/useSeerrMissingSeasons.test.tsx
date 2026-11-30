@@ -82,15 +82,16 @@ describe("useSeerrMissingSeasons", () => {
   test("lists nothing before the library's episodes are known", async () => {
     const result = await missing(undefined);
 
-    expect(result.details).toBeUndefined();
     expect(result.seasons).toEqual([]);
   });
 
-  test("shows nothing once the library holds every season", async () => {
+  test("lists nothing once the library holds every season", async () => {
     const result = await missing([1, 1, 2, 2].map(episode));
 
-    expect(result.details).toBeUndefined();
     expect(result.seasons).toEqual([]);
+    // A request can still wait for a season the library has meanwhile, and
+    // the series page shows its approve and decline from these details.
+    expect(result.details).toBe(details);
   });
 
   // Seerr's own rule offered season 3, which only the library knows it holds:

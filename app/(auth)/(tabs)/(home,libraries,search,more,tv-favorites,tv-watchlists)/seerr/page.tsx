@@ -5,9 +5,8 @@ import { useLocalSearchParams, useNavigation } from "expo-router";
 import type React from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Platform, TouchableOpacity, View } from "react-native";
+import { Platform, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { toast } from "sonner-native";
 import { Button } from "@/components/Button";
 import { Image } from "@/components/common/ServerImage";
 import { Text } from "@/components/common/Text";
@@ -19,39 +18,28 @@ import { AwaitTitleButton } from "@/components/seerr/AwaitTitleButton";
 import Cast from "@/components/seerr/Cast";
 import DetailFacts from "@/components/seerr/DetailFacts";
 import RequestModal from "@/components/seerr/RequestModal";
-import {
-  SeerrIssueSheet,
-  type SeerrIssueSheetRef,
-} from "@/components/seerr/SeerrIssueSheet";
+import { SeerrPendingRequest } from "@/components/seerr/SeerrPendingRequest";
 import { SeerrRequestIcon } from "@/components/seerr/SeerrRequestIcon";
 import { TVSeerrPage } from "@/components/seerr/tv";
 import SeerrSeasons from "@/components/series/SeerrSeasons";
 import { ItemActions } from "@/components/series/SeriesActions";
-import { SeerrIssueColors } from "@/constants/Colors";
 import { SEERR_BACKDROP_SIZE } from "@/constants/Seerr";
 import {
   BACKGROUND_IMAGE_TRANSITION,
   POSTER_ASPECT_RATIO,
 } from "@/constants/Values";
-import useRouter from "@/hooks/useAppRouter";
 import { useDismissKeyboardOnLeave } from "@/hooks/useDismissKeyboardOnLeave";
 import { useSeerr } from "@/hooks/useSeerr";
 import { useSeerrRequestOffer } from "@/hooks/useSeerrRequestOffer";
 import { ANIME_KEYWORD_ID } from "@/utils/seerr/data";
-import {
-  canCreateIssues,
-  hasPermission,
-  Permission,
-} from "@/utils/seerr/permissions";
 import type {
-  MediaRequest,
   MediaRequestBody,
   MovieDetails,
   MovieResult,
   TvDetails,
   TvResult,
 } from "@/utils/seerr/types";
-import { MediaRequestStatus, MediaType } from "@/utils/seerr/types";
+import { MediaType } from "@/utils/seerr/types";
 
 // Mobile page component
 const MobilePage: React.FC = () => {
@@ -59,7 +47,6 @@ const MobilePage: React.FC = () => {
   const insets = useSafeAreaInsets();
   const params = useLocalSearchParams();
   const { t } = useTranslation();
-  const router = useRouter();
 
   const { mediaTitle, releaseYear, posterSrc, mediaType, ...result } =
     params as unknown as {
@@ -71,11 +58,10 @@ const MobilePage: React.FC = () => {
     } & Partial<MovieResult | TvResult | MovieDetails | TvDetails>;
 
   const navigation = useNavigation();
-  const { seerrApi, seerrUser, requestMedia, refreshAfterRequest } = useSeerr();
+  const { seerrApi, seerrUser, requestMedia } = useSeerr();
 
   const [requestBody, _setRequestBody] = useState<MediaRequestBody>();
   const advancedReqModalRef = useRef<BottomSheetModalMethods>(null);
-  const issueSheetRef = useRef<SeerrIssueSheetRef>(null);
 
   const {
     data: details,
@@ -101,45 +87,6 @@ const MobilePage: React.FC = () => {
   // Request, or Seerr's Request more on a series it knows with seasons left.
   const { hasAdvancedRequestPermission, requestMore, offersRequest } =
     useSeerrRequestOffer(details, mediaType);
-
-  const canManageRequests = useMemo(() => {
-    if (!seerrUser) return false;
-    return hasPermission(Permission.MANAGE_REQUESTS, seerrUser.permissions);
-  }, [seerrUser]);
-
-  const pendingRequest = useMemo(() => {
-    return details?.mediaInfo?.requests?.find(
-      (r: MediaRequest) => r.status === MediaRequestStatus.PENDING,
-    );
-  }, [details]);
-
-  const handleApproveRequest = useCallback(async () => {
-    if (!pendingRequest?.id) return;
-
-    try {
-      await seerrApi?.approveRequest(pendingRequest.id);
-      toast.success(t("seerr.toasts.request_approved"));
-      refetch();
-      refreshAfterRequest();
-    } catch (error) {
-      toast.error(t("seerr.toasts.failed_to_approve_request"));
-      console.error("Failed to approve request:", error);
-    }
-  }, [seerrApi, pendingRequest, refetch, refreshAfterRequest, t]);
-
-  const handleDeclineRequest = useCallback(async () => {
-    if (!pendingRequest?.id) return;
-
-    try {
-      await seerrApi?.declineRequest(pendingRequest.id);
-      toast.success(t("seerr.toasts.request_declined"));
-      refetch();
-      refreshAfterRequest();
-    } catch (error) {
-      toast.error(t("seerr.toasts.failed_to_decline_request"));
-      console.error("Failed to decline request:", error);
-    }
-  }, [seerrApi, pendingRequest, refetch, refreshAfterRequest, t]);
 
   const setRequestBody = useCallback(
     (body: MediaRequestBody) => {
@@ -190,14 +137,6 @@ const MobilePage: React.FC = () => {
       });
     }
   }, [details]);
-
-  // Set once the library has the title. Read here rather than in the press
-  // handler below, which would lose the check the button was drawn behind.
-  const jellyfinMediaId = details?.mediaInfo?.jellyfinMediaId;
-  // Only for those Seerr takes an issue from: anyone else would fill in the
-  // sheet to be refused.
-  const offersIssueReport =
-    !!jellyfinMediaId && canCreateIssues(seerrUser?.permissions);
 
   return (
     <View
@@ -292,75 +231,20 @@ const MobilePage: React.FC = () => {
                   className='mt-4'
                 />
               ) : (
-                (jellyfinMediaId || offersRequest) && (
-                  // As on Seerr's page: play, then request, then the issue
-                  // report as a button of its own icon.
-                  <View className='flex flex-row mt-4' style={{ gap: 8 }}>
-                    {jellyfinMediaId && (
-                      <Button
-                        className='flex-1 bg-purple-600/50 border-purple-400 ring-purple-400 text-purple-100'
-                        onPress={() => {
-                          router.push({
-                            pathname:
-                              mediaType === MediaType.MOVIE
-                                ? "/(auth)/(tabs)/(search)/items/page"
-                                : "/(auth)/(tabs)/(search)/series/[id]",
-                            params: { id: jellyfinMediaId },
-                          });
-                        }}
-                        iconLeft={
-                          <Ionicons
-                            name='play-outline'
-                            size={20}
-                            color='white'
-                          />
-                        }
-                        style={{
-                          borderWidth: 1,
-                          borderStyle: "solid",
-                        }}
-                      >
-                        <Text className='text-sm'>{t("common.play")}</Text>
-                      </Button>
-                    )}
-                    {offersRequest && (
-                      <Button
-                        color='purple'
-                        className='flex-1'
-                        onPress={request}
-                        iconLeft={<SeerrRequestIcon />}
-                      >
-                        {/* Play's size, beside it. */}
-                        <Text className='text-sm'>
-                          {requestMore
-                            ? t("seerr.request_more")
-                            : t("seerr.request_button")}
-                        </Text>
-                      </Button>
-                    )}
-                    {offersIssueReport && !Platform.isTV && (
-                      <TouchableOpacity
-                        accessibilityRole='button'
-                        accessibilityLabel={t("seerr.report_issue_button")}
-                        onPress={() => issueSheetRef.current?.present()}
-                        style={{
-                          aspectRatio: 1,
-                          alignSelf: "stretch",
-                          alignItems: "center",
-                          justifyContent: "center",
-                          borderRadius: 12,
-                          borderWidth: 1,
-                          borderColor: SeerrIssueColors.border,
-                          backgroundColor: SeerrIssueColors.background,
-                        }}
-                      >
-                        <Ionicons
-                          name='warning-outline'
-                          size={20}
-                          color='white'
-                        />
-                      </TouchableOpacity>
-                    )}
+                offersRequest && (
+                  <View className='flex flex-row mt-4'>
+                    <Button
+                      color='purple'
+                      className='flex-1'
+                      onPress={request}
+                      iconLeft={<SeerrRequestIcon />}
+                    >
+                      <Text className='text-sm'>
+                        {requestMore
+                          ? t("seerr.request_more")
+                          : t("seerr.request_button")}
+                      </Text>
+                    </Button>
                   </View>
                 )
               )}
@@ -371,66 +255,14 @@ const MobilePage: React.FC = () => {
                   details={details}
                   mediaType={mediaType}
                   seerrUserId={seerrUser?.id}
-                  className={jellyfinMediaId || offersRequest ? "mt-2" : "mt-4"}
+                  className={offersRequest ? "mt-2" : "mt-4"}
                 />
               )}
-              {canManageRequests && pendingRequest && (
-                <View className='flex flex-col mt-4' style={{ gap: 8 }}>
-                  <View
-                    className='flex flex-row items-center'
-                    style={{ gap: 8 }}
-                  >
-                    <Ionicons name='person-outline' size={16} color='#9CA3AF' />
-                    <Text className='text-sm text-neutral-400'>
-                      {t("seerr.requested_by", {
-                        user:
-                          pendingRequest.requestedBy?.displayName ||
-                          pendingRequest.requestedBy?.username ||
-                          pendingRequest.requestedBy?.jellyfinUsername ||
-                          t("seerr.unknown_user"),
-                      })}
-                    </Text>
-                  </View>
-                  <View className='flex flex-row' style={{ gap: 8 }}>
-                    <Button
-                      className='flex-1 bg-green-600/50 border-green-400 ring-green-400 text-green-100'
-                      color='transparent'
-                      onPress={handleApproveRequest}
-                      iconLeft={
-                        <Ionicons
-                          name='checkmark-outline'
-                          size={20}
-                          color='white'
-                        />
-                      }
-                      style={{
-                        borderWidth: 1,
-                        borderStyle: "solid",
-                      }}
-                    >
-                      <Text className='text-sm'>{t("seerr.approve")}</Text>
-                    </Button>
-                    <Button
-                      className='flex-1 bg-red-600/50 border-red-400 ring-red-400 text-red-100'
-                      color='transparent'
-                      onPress={handleDeclineRequest}
-                      iconLeft={
-                        <Ionicons
-                          name='close-outline'
-                          size={20}
-                          color='white'
-                        />
-                      }
-                      style={{
-                        borderWidth: 1,
-                        borderStyle: "solid",
-                      }}
-                    >
-                      <Text className='text-sm'>{t("seerr.decline")}</Text>
-                    </Button>
-                  </View>
-                </View>
-              )}
+              <SeerrPendingRequest
+                details={details}
+                onDecided={refetch}
+                className='mt-4'
+              />
               <OverviewText text={result.overview} className='mt-4' />
             </View>
 
@@ -473,14 +305,6 @@ const MobilePage: React.FC = () => {
         }}
         onDismiss={() => _setRequestBody(undefined)}
       />
-      {!Platform.isTV && (
-        // This is till it's fixed because the menu isn't selectable on TV
-        <SeerrIssueSheet
-          ref={issueSheetRef}
-          mediaId={details?.mediaInfo?.id}
-          ready={!!result.id}
-        />
-      )}
     </View>
   );
 };
