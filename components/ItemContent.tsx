@@ -1,14 +1,10 @@
-import type {
-  BaseItemDto,
-  MediaSourceInfo,
-} from "@jellyfin/sdk/lib/generated-client/models";
+import type { BaseItemDto } from "@jellyfin/sdk/lib/generated-client/models";
 import { useNavigation } from "expo-router";
 import { useAtom } from "jotai";
 import React, { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Platform, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { type Bitrate } from "@/components/BitrateSelector";
 import { HeaderButtonGroup } from "@/components/common/HeaderButton";
 import { ItemImage } from "@/components/common/ItemImage";
 import { Image } from "@/components/common/ServerImage";
@@ -29,7 +25,10 @@ import { SeasonEpisodesCarousel } from "@/components/series/SeasonEpisodesCarous
 import { SyncPlayButton } from "@/components/syncplay/SyncPlayButton";
 import { SyncPlayQueueButton } from "@/components/syncplay/SyncPlayQueueButton";
 import { LOGO_HEIGHT } from "@/constants/Images";
-import { useDefaultPlayOptions } from "@/hooks/useDefaultPlaySettings";
+import {
+  type SelectedOptions,
+  useDefaultPlayOptions,
+} from "@/hooks/useDefaultPlaySettings";
 import { useImageColorsReturn } from "@/hooks/useImageColorsReturn";
 import { useOrientation } from "@/hooks/useOrientation";
 import { useVersionPlayItem } from "@/hooks/useVersionPlayItem";
@@ -59,12 +58,8 @@ const HEADER_HEIGHT = 350;
 const MOVIE_HEADER_HEIGHT = 500;
 const LANDSCAPE_HEADER_HEIGHT = 230;
 
-export type SelectedOptions = {
-  bitrate: Bitrate;
-  mediaSource: MediaSourceInfo | undefined;
-  audioIndex: number | undefined;
-  subtitleIndex: number;
-};
+// Where the play buttons and the version picker take it from.
+export type { SelectedOptions };
 
 interface ItemContentProps {
   item?: BaseItemDto | null;

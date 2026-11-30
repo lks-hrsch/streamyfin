@@ -1,6 +1,9 @@
-import { type BaseItemDto } from "@jellyfin/sdk/lib/generated-client";
+import type {
+  BaseItemDto,
+  MediaSourceInfo,
+} from "@jellyfin/sdk/lib/generated-client";
 import { useMemo } from "react";
-import type { SelectedOptions } from "@/components/ItemContent";
+import type { Bitrate } from "@/constants/Playback";
 import { useDownload } from "@/providers/DownloadProvider";
 import { useOfflineMode } from "@/providers/OfflineModeProvider";
 import type { Settings } from "@/utils/atoms/settings";
@@ -30,6 +33,14 @@ const useDefaultPlaySettings = (
       defaultBitrate: bitrate,
     };
   }, [item, settings]);
+
+/** The version, tracks and quality Play starts an item with. */
+export type SelectedOptions = {
+  bitrate: Bitrate;
+  mediaSource: MediaSourceInfo | undefined;
+  audioIndex: number | undefined;
+  subtitleIndex: number;
+};
 
 /**
  * What Play starts an item with before anything is picked: the version,

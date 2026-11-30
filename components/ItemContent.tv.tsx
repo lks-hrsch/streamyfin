@@ -60,7 +60,10 @@ import {
 } from "@/constants/TVDetailLayout";
 import { useScaledTVTypography } from "@/constants/TVTypography";
 import useRouter from "@/hooks/useAppRouter";
-import { useDefaultPlayOptions } from "@/hooks/useDefaultPlaySettings";
+import {
+  type SelectedOptions,
+  useDefaultPlayOptions,
+} from "@/hooks/useDefaultPlaySettings";
 import { useImageColorsReturn } from "@/hooks/useImageColorsReturn";
 import { useItemCollections } from "@/hooks/useItemCollections";
 import { usePlayMedia } from "@/hooks/usePlayMedia";
@@ -95,12 +98,8 @@ import { formatDuration, runtimeTicksToMinutes } from "@/utils/time";
 // one on every render.
 const EMPTY_COLLECTIONS: BaseItemDto[] = [];
 
-export type SelectedOptions = {
-  bitrate: Bitrate;
-  mediaSource: MediaSourceInfo | undefined;
-  audioIndex: number | undefined;
-  subtitleIndex: number;
-};
+// Where the TV's play button takes it from, as from the phone's page.
+export type { SelectedOptions };
 
 interface ItemContentTVProps {
   item?: BaseItemDto | null;
