@@ -12,6 +12,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen } from "@testing-library/react-native";
 import { createStore, Provider as JotaiProvider } from "jotai";
 import type { ReactNode } from "react";
+import { GlobalModalProvider } from "@/providers/GlobalModalProvider";
 import { makeApi } from "@/test-utils/jellyfinApi";
 
 let mockApi: ReturnType<typeof makeApi> | null = null;
@@ -39,7 +40,11 @@ jest.mock("@/providers/JellyfinProvider", () => {
   };
 });
 jest.mock("@/providers/DownloadProvider", () => ({
-  useDownload: () => ({ getDownloadedItems: () => [], downloadedItems: [] }),
+  useDownload: () => ({
+    getDownloadedItems: () => [],
+    getDownloadedItemById: () => undefined,
+    downloadedItems: [],
+  }),
 }));
 jest.mock("@/hooks/useShuffleQueue", () => ({
   useShuffleQueue: () => ({ startShuffle: () => {} }),
@@ -61,15 +66,17 @@ jest.mock("@/components/series/SeriesHeader", () => ({
   },
 }));
 jest.mock("@/components/series/NextUp", () => ({ NextUp: () => null }));
-// Play has its own spec (SeriesPlayRow.test.tsx). Here it names the episodes
-// the page handed it, or that it has none yet.
-jest.mock("@/components/series/SeriesPlayRow", () => ({
-  SeriesPlayRow: ({ episodes }: { episodes?: { Id: string }[] }) => {
-    const { Text } = jest.requireActual("react-native");
-    return (
-      <Text>{`play ${episodes?.map((episode) => episode.Id).join(",") ?? "pending"}`}</Text>
-    );
-  },
+// The Play row renders for real (its own spec: SeriesPlayRow.test.tsx). Its
+// button would hand the player over, reads an image's colours natively, and
+// asks the group playback session, which sits on the native player.
+jest.mock("@/hooks/usePlayMedia", () => ({ usePlayMedia: () => jest.fn() }));
+jest.mock(
+  "react-native-reanimated",
+  () => jest.requireActual("@/test-utils/reanimated").reanimatedModule,
+);
+jest.mock("react-native-image-colors", () => ({ getColors: jest.fn() }));
+jest.mock("@/providers/SyncPlayProvider", () => ({
+  useSyncPlay: () => ({ enabled: false }),
 }));
 // The page's missing seasons from Seerr (#20) load Seerr's client and request
 // sheet, whose imports reach the bottom sheet's native worklets. Without a
@@ -195,7 +202,9 @@ const renderPage = () => {
   return render(
     <QueryClientProvider client={client}>
       <JotaiProvider store={createStore()}>
-        <SeriesPage />
+        <GlobalModalProvider>
+          <SeriesPage />
+        </GlobalModalProvider>
       </JotaiProvider>
     </QueryClientProvider>,
   );
@@ -254,14 +263,29 @@ describe("series page Play", () => {
 
   // The phone's series page had no Play: the next episode was a card in Next
   // up, and its own page another press away.
-  test("offers Play for the series' episodes, in playback order", async () => {
+  // The server's list is not in playback order: the page sorts it, and Play
+  // names the first episode of the series.
+  test("offers Play for the first episode, in playback order", async () => {
     serverRunning("12.2.0", [
-      { Id: "s1e2", Type: "Episode", ParentIndexNumber: 1, IndexNumber: 2 },
-      { Id: "s1e1", Type: "Episode", ParentIndexNumber: 1, IndexNumber: 1 },
+      {
+        Id: "s1e2",
+        Type: "Episode",
+        Name: "The Kingsroad",
+        ParentIndexNumber: 1,
+        IndexNumber: 2,
+      },
+      {
+        Id: "s1e1",
+        Type: "Episode",
+        Name: "Winter Is Coming",
+        ParentIndexNumber: 1,
+        IndexNumber: 1,
+      },
     ]);
 
     await renderPage();
 
-    expect(await screen.findByText("play s1e1,s1e2")).toBeTruthy();
+    expect(await screen.findByText("S1:E1 - Winter Is Coming")).toBeTruthy();
+    expect(screen.getByLabelText("accessibility.play_button")).toBeTruthy();
   });
 });
