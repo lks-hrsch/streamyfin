@@ -2,6 +2,10 @@ import type { BaseItemDto } from "@jellyfin/sdk/lib/generated-client";
 import { act, renderHook, waitFor } from "@testing-library/react-native";
 import { getDefaultStore } from "jotai";
 import { apiAtom } from "@/providers/JellyfinProvider";
+import {
+  clearDownloadedRecords,
+  downloadedRecords,
+} from "@/test-utils/downloadProvider";
 import type { makeApi } from "@/test-utils/jellyfinApi";
 import { JotaiQueryWrapper } from "@/test-utils/queryWrapper";
 import { useVersionPlayItem } from "./useVersionPlayItem";
@@ -11,14 +15,13 @@ jest.mock(
   () =>
     jest.requireActual("@/test-utils/jellyfinProvider").jellyfinProviderModule,
 );
-// The downloads database is file system and native storage; whether the
-// item is downloaded is all this spec needs of it.
-const mockDownloads: Record<string, object> = {};
-jest.mock("@/providers/DownloadProvider", () => ({
-  useDownload: () => ({
-    getDownloadedItemById: (id: string) => mockDownloads[id],
-  }),
-}));
+// The downloads database is file system and native storage; looking a
+// download up by id is all this spec needs of it.
+jest.mock(
+  "@/providers/DownloadProvider",
+  () =>
+    jest.requireActual("@/test-utils/downloadProvider").downloadProviderModule,
+);
 
 const api = getDefaultStore().get(apiAtom) as ReturnType<typeof makeApi>;
 
@@ -65,7 +68,7 @@ const settle = async () => {
 };
 
 beforeEach(() => {
-  for (const id of Object.keys(mockDownloads)) delete mockDownloads[id];
+  clearDownloadedRecords();
   api.mock.reset();
   api.mock
     .onGet(/\/System\/Info\/Public/)
@@ -98,7 +101,7 @@ test("hands Play the item as it is for its primary version", async () => {
 
 // Play can open the download, whose position is the item's.
 test("keeps a downloaded item's own resume point", async () => {
-  mockDownloads.primary = { item: primary };
+  downloadedRecords.primary = { item: primary };
 
   const { result } = await render("alt");
   await settle();

@@ -5,17 +5,20 @@ import type {
 import { renderHook } from "@testing-library/react-native";
 import type { ReactNode } from "react";
 import { OfflineModeProvider } from "@/providers/OfflineModeProvider";
+import {
+  clearDownloadedRecords,
+  downloadedRecords,
+} from "@/test-utils/downloadProvider";
 import { defaultValues, type Settings } from "@/utils/atoms/settings";
 import { useDefaultPlayOptions } from "./useDefaultPlaySettings";
 
-// The downloads database is file system and native storage; the tracks a
-// download was pulled with are all this spec needs of it.
-const mockDownloads: Record<string, { userData: object }> = {};
-jest.mock("@/providers/DownloadProvider", () => ({
-  useDownload: () => ({
-    getDownloadedItemById: (id: string) => mockDownloads[id],
-  }),
-}));
+// The downloads database is file system and native storage; looking a
+// download up by id is all this spec needs of it.
+jest.mock(
+  "@/providers/DownloadProvider",
+  () =>
+    jest.requireActual("@/test-utils/downloadProvider").downloadProviderModule,
+);
 
 const source: MediaSourceInfo = {
   Id: "episode-1",
@@ -52,7 +55,7 @@ const render = (
   );
 
 beforeEach(() => {
-  for (const id of Object.keys(mockDownloads)) delete mockDownloads[id];
+  clearDownloadedRecords();
 });
 
 test("starts an item with its default version, tracks and quality", async () => {
@@ -78,7 +81,7 @@ test("turns subtitles off when the version names none", async () => {
 // The file holds the tracks it was pulled with only: the server's default
 // index can name a stream the download lacks.
 test("offline, plays a download with the tracks it was pulled with", async () => {
-  mockDownloads["episode-1"] = {
+  downloadedRecords["episode-1"] = {
     userData: { audioStreamIndex: 3, subtitleStreamIndex: 5 },
   };
 
@@ -88,7 +91,7 @@ test("offline, plays a download with the tracks it was pulled with", async () =>
 });
 
 test("online, streams with the server's tracks even when downloaded", async () => {
-  mockDownloads["episode-1"] = {
+  downloadedRecords["episode-1"] = {
     userData: { audioStreamIndex: 3, subtitleStreamIndex: 5 },
   };
 

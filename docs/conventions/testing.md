@@ -218,7 +218,8 @@ spec measures a package's real implementation.
   `test-utils/unitSetup.ts`. `moduleNameMapper` matches only the exact import string, so it
   cannot replace a module that other files import by a relative path.
 - **Doubles of app logic** (`makeSettingsModule()`, `makeJellyfinAtomsModule()`,
-  `appRouterModule`, `networkStatusModule`, `customHeadersModule()` and others) are in
+  `appRouterModule`, `networkStatusModule`, `customHeadersModule()`,
+  `downloadProviderModule` with its `downloadedRecords` handle, and others) are in
   `test-utils/` but not wired. A spec adds one as described in rule 3.
 
 ### Doubles a spec adds itself

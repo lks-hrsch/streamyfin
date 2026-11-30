@@ -10,6 +10,10 @@ import type { ReactNode } from "react";
 import { GlobalModalProvider } from "@/providers/GlobalModalProvider";
 import { apiAtom } from "@/providers/JellyfinProvider";
 import { OfflineModeProvider } from "@/providers/OfflineModeProvider";
+import {
+  clearDownloadedRecords,
+  downloadedRecords,
+} from "@/test-utils/downloadProvider";
 import type { makeApi } from "@/test-utils/jellyfinApi";
 import { SeriesPlayRow } from "./SeriesPlayRow";
 
@@ -42,14 +46,13 @@ jest.mock("react-native-image-colors", () => ({ getColors: jest.fn() }));
 jest.mock("@/providers/SyncPlayProvider", () => ({
   useSyncPlay: () => ({ enabled: false }),
 }));
-// The downloads database is file system and native storage; the tracks a
-// download was pulled with are all this spec needs of it.
-const mockDownloads: Record<string, { userData: object }> = {};
-jest.mock("@/providers/DownloadProvider", () => ({
-  useDownload: () => ({
-    getDownloadedItemById: (id: string) => mockDownloads[id],
-  }),
-}));
+// The downloads database is file system and native storage; looking a
+// download up by id is all this spec needs of it.
+jest.mock(
+  "@/providers/DownloadProvider",
+  () =>
+    jest.requireActual("@/test-utils/downloadProvider").downloadProviderModule,
+);
 
 const api = getDefaultStore().get(apiAtom) as ReturnType<typeof makeApi>;
 
@@ -115,7 +118,7 @@ const played = () => {
 };
 
 beforeEach(() => {
-  for (const id of Object.keys(mockDownloads)) delete mockDownloads[id];
+  clearDownloadedRecords();
   api.mock.reset();
 });
 
@@ -169,7 +172,7 @@ describe("SeriesPlayRow", () => {
   // The file holds the tracks it was pulled with only: the server's default
   // index can name a stream the download lacks.
   it("offline, plays a download with the tracks it was pulled with", async () => {
-    mockDownloads.e2 = {
+    downloadedRecords.e2 = {
       userData: { audioStreamIndex: 3, subtitleStreamIndex: 5 },
     };
     await renderRow([episode("e2", 2)], { offline: true });
