@@ -564,8 +564,8 @@ export const TVSeriesPage: React.FC<TVSeriesPageProps> = ({
                 />
               )}
 
-              {/* Last, as on Seerr's page: a sheet of its own, for the
-                  series as a whole. Nothing offline or without Seerr. */}
+              {/* Last: a sheet of its own, for the series as a whole.
+                  Nothing offline or without Seerr. */}
               <TVLibraryIssueButton
                 item={item}
                 disabled={isSeasonModalVisible}

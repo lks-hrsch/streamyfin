@@ -323,9 +323,9 @@ const ItemContentMobile: React.FC<ItemContentProps> = ({
                     colors={itemColors}
                   />
                 )}
-                {/* Last, as on the Seerr page: it opens a sheet of its own
-                    rather than playing anything. */}
-                <LibraryIssueButton item={item} leadingGap={12} />
+                {/* Last: it opens a sheet of its own rather than playing
+                    anything. */}
+                <LibraryIssueButton item={item} style={{ marginLeft: 12 }} />
               </View>
             ) : (
               <Text className='mb-2 text-neutral-400'>

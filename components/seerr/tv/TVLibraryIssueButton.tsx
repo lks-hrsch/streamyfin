@@ -15,9 +15,9 @@ interface Props {
 }
 
 /**
- * The TV's report issue entry on a library movie, series or episode: the Seerr page's
- * sheet, in Seerr's issue yellow and sized as its neighbours in the row. Draws
- * nothing where Seerr would take no issue (see useLibraryIssue).
+ * The TV's report issue entry on a library movie, series or episode: the TV's
+ * issue sheet, in Seerr's issue yellow and sized as its neighbours in the row.
+ * Draws nothing where Seerr would take no issue (see useLibraryIssue).
  */
 export function TVLibraryIssueButton({ item, disabled }: Props) {
   const target = useLibraryIssue(item);
