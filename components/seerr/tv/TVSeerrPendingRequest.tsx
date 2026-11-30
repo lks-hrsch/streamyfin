@@ -1,7 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import type { BaseItemDto } from "@jellyfin/sdk/lib/generated-client/models";
 import type React from "react";
-import { useCallback, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import {
   type StyleProp,
@@ -44,17 +44,26 @@ export const TVSeerrPendingRequest: React.FC<Props> = ({
 }) => {
   const { t } = useTranslation();
   const typography = useScaledTVTypography();
-  // The focused button goes with the request it decided, which leaves
-  // Android TV with nothing focused, and the next Back then leaves the page
-  // (android-tv-modal-close-loses-focus): the page's own button takes it.
+  // The focused button goes with the block once a decision has left no
+  // request waiting, which leaves Android TV with nothing focused, and the
+  // next Back then leaves the page (android-tv-modal-close-loses-focus): the
+  // page's own button takes it. A block that stays for the next request
+  // keeps the focus where it is.
   const fallbackRef = useRef(fallbackFocus);
   fallbackRef.current = fallbackFocus;
   const restoreFocus = useTVFocusRestore();
+  const decidedHere = useRef(false);
   const decided = useCallback(() => {
-    restoreFocus(() => fallbackRef.current);
+    decidedHere.current = true;
     return onDecided?.();
-  }, [onDecided, restoreFocus]);
+  }, [onDecided]);
   const pending = useSeerrPendingRequest(details, decided);
+  const shown = pending !== undefined;
+  useEffect(() => {
+    if (shown || !decidedHere.current) return;
+    decidedHere.current = false;
+    return restoreFocus(() => fallbackRef.current);
+  }, [shown, restoreFocus]);
   if (!pending) return null;
 
   return (

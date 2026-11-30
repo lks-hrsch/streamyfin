@@ -84,6 +84,35 @@ describe("TVSeerrPendingRequest", () => {
     expect(requestTVFocus).toHaveBeenCalledTimes(1);
   });
 
+  // The block stays for the next request, with the focused button in it.
+  test("leaves the focus on the block while another request waits", async () => {
+    const requestTVFocus = jest.fn();
+    const fallback = { requestTVFocus } as unknown as ViewInstance;
+    const view = await render(
+      <TVSeerrPendingRequest details={waiting} fallbackFocus={fallback} />,
+    );
+
+    await fireEvent.press(screen.getByText("seerr.approve"));
+    await act(async () => {});
+    await view.rerender(
+      <TVSeerrPendingRequest
+        details={pending([
+          {
+            id: 4,
+            type: MediaType.TV,
+            status: MediaRequestStatus.PENDING,
+            requestedBy: { displayName: "another user" },
+          },
+        ])}
+        fallbackFocus={fallback}
+      />,
+    );
+    await act(async () => jest.runAllTimers());
+
+    expect(screen.getByText("seerr.approve")).toBeTruthy();
+    expect(requestTVFocus).not.toHaveBeenCalled();
+  });
+
   test("leaves the focus alone when Seerr refuses the decision", async () => {
     mockApprove.mockRejectedValue(new Error("403"));
     const requestTVFocus = jest.fn();
