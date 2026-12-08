@@ -181,7 +181,7 @@ struct PlayerControlsRootView: View {
 					.zIndex(2)
 			}
 
-			if let message = viewModel.errorMessage {
+			if let message = viewModel.errorBody {
 				errorOverlay(message: message)
 					.zIndex(3)
 			}

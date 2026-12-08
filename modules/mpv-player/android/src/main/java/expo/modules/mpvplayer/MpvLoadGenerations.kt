@@ -12,6 +12,14 @@ package expo.modules.mpvplayer
  *
  * A load replaced before mpv got to its file never starts, so a start is
  * matched to its load by the playlist entry mpv made for it, not by order.
+ *
+ * It also tells whether the latest load is still opening, so a stream mpv
+ * cannot open fails the load once: by the idle mpv falls into when it has
+ * given up on every entry, or by the timer that covers a server answering too
+ * slowly for mpv to report anything. Mirror of MPVLoadOutcome in the iOS
+ * renderer, which gets the failure from end-file instead: MpvEventForwarder
+ * drops the end reason, END_FILE is also a legitimate redirect and comes once per
+ * segment after a failed HLS open.
  */
 internal class MpvLoadGenerations {
     private val lock = Any()
@@ -22,9 +30,17 @@ internal class MpvLoadGenerations {
     private var startedEntryId: Long? = null
     @Volatile private var requested = 0L
     @Volatile private var active = 0L
+    // The latest load has neither loaded, failed nor been torn down.
+    private var opening = false
+    // The latest load's loadfile has returned.
+    private var issued = false
 
     /** Main thread, as load() starts. */
-    fun begin(): Long = synchronized(lock) { ++requested }
+    fun begin(): Long = synchronized(lock) {
+        opening = true
+        issued = false
+        ++requested
+    }
 
     /** Main thread, once loadfile has made the playlist entry of [generation]. */
     fun queue(generation: Long, entryId: Long?) {
@@ -63,7 +79,40 @@ internal class MpvLoadGenerations {
             pending.clear()
             startedEntryId = null
             active = 0
+            opening = false
         }
+    }
+
+    /**
+     * Main thread, once the loadfile of [generation] returned: from here an idle is about this
+     * load, not about the `stop` load() sent first (which leaves mpv idle for a moment).
+     */
+    fun markIssued(generation: Long) {
+        synchronized(lock) { if (generation == requested) issued = true }
+    }
+
+    /**
+     * Event thread, at MPV_EVENT_FILE_LOADED: the current file opened. Ignored while a load
+     * waits for its file, because the event may be the replaced file's.
+     */
+    fun markLoaded() {
+        synchronized(lock) { if (current != null) opening = false }
+    }
+
+    /**
+     * Whether [generation] is the latest load and failed just now: true once per load. A replaced
+     * load's late signal, a load that opened and one torn down all answer false.
+     */
+    fun claimFailure(generation: Long): Boolean = synchronized(lock) {
+        (generation == requested && opening).also { if (it) opening = false }
+    }
+
+    /**
+     * The latest load's generation if it was issued and is still opening, failing it, else null.
+     * For the idle mpv falls into once it has given up on the load.
+     */
+    fun claimIssuedFailure(): Long? = synchronized(lock) {
+        if (issued && opening) requested.also { opening = false } else null
     }
 
     /** The current file's generation, or null while a load waits for its file. */

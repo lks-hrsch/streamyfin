@@ -162,7 +162,7 @@ struct TVErrorLayerView: View {
 
 	var body: some View {
 		ZStack {
-			if let message = viewModel.errorMessage {
+			if let message = viewModel.errorBody {
 				VStack(spacing: 20) {
 					Image(systemName: "exclamationmark.triangle.fill")
 						.font(.system(size: 56))

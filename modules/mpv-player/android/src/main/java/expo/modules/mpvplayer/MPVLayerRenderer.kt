@@ -67,6 +67,10 @@ class MPVLayerRenderer(
         const val MPV_FORMAT_DOUBLE = 5
         const val MPV_FORMAT_NODE = 6
 
+        // How long a load may take to open before it fails, in ms. Mirrors
+        // MPV_LOAD_TIMEOUT_MS in constants/Playback.ts, pinned by constants/Playback.test.ts.
+        private const val LOAD_TIMEOUT_MS: Long = 90_000L
+
         // One worker for every renderer: only one player is alive at a time,
         // and a daemon thread never keeps the process from exiting.
         private val surfaceSizeExecutor = Executors.newSingleThreadExecutor { task ->
@@ -166,6 +170,8 @@ class MPVLayerRenderer(
     @Volatile private var activeSeekReportRequestId: Long? = null
     // Which file the position values belong to; see MpvLoadGenerations.
     private val loadGenerations = MpvLoadGenerations()
+    // Main thread: gives up on a load mpv reports nothing about; see armLoadTimeout.
+    private var loadTimeout: Runnable? = null
     // A play or pause asked for before the first load; see MpvStartupPause.
     private val startupPause = MpvStartupPause()
 
@@ -385,7 +391,7 @@ class MPVLayerRenderer(
             onStarted()
         } catch (e: Exception) {
             Log.e(TAG, "Failed to start MPV renderer: ${e.message}")
-            delegate?.onError("Failed to start renderer: ${e.message}")
+            delegate?.onFatalError("Failed to start renderer: ${e.message}")
             if (mpv != null) {
                 isRunning = true
                 stop()
@@ -469,6 +475,7 @@ class MPVLayerRenderer(
         cachedDuration = 0.0
         cachedCacheSeconds = 0.0
         loadGenerations.reset()
+        disarmLoadTimeout()
 
         if (m == null) {
             sink?.release()
@@ -801,12 +808,64 @@ class MPVLayerRenderer(
             if (entryId == null) Log.w(TAG, "No playlist entry id after loadfile; its start is matched by order")
             loadGenerations.queue(generation, entryId)
         }
+        loadGenerations.markIssued(generation)
+        armLoadTimeout(generation)
+        // An idle that came before the mark was ignored, so look again.
+        failLoadIfIdle()
 
         // The caller autoplays right after this returns, in the same turn; at the front of the
         // queue, the held call runs next, before any newer call queued meanwhile.
         startupPause.loaded(mainHandler::postAtFrontOfQueue) { paused ->
             Log.i(TAG, "Applying the ${if (paused) "pause" else "play"} asked for before the first load")
             mpv?.setPropertyBoolean("pause", paused)
+        }
+    }
+
+    /**
+     * mpv reports nothing while a server answers every request slowly (each segment of a failing
+     * HLS transcode, say), so a load that never opens ends here. A timer left over from a
+     * replaced or opened load is a no-op in [loadGenerations].
+     */
+    private fun armLoadTimeout(generation: Long) {
+        disarmLoadTimeout()
+        val timeout = Runnable {
+            if (loadGenerations.claimFailure(generation)) reportLoadFailure(MpvLoadFailure.TIMED_OUT, generation)
+        }
+        loadTimeout = timeout
+        mainHandler.postDelayed(timeout, LOAD_TIMEOUT_MS)
+    }
+
+    private fun disarmLoadTimeout() {
+        loadTimeout?.let(mainHandler::removeCallbacks)
+        loadTimeout = null
+    }
+
+    /**
+     * Fails the latest load if mpv is idle because it gave up on it. [MpvEventForwarder] drops
+     * the end reason, END_FILE is also a legitimate redirect (a plain playlist) and comes once
+     * per segment after a failed HLS open, while idle only comes once mpv has given up on every
+     * entry. The re-read drops an idle that the `stop` inside load() left in the queue.
+     */
+    private fun failLoadIfIdle() {
+        if (mpv?.getPropertyBoolean("idle-active") != true) return
+        loadGenerations.claimIssuedFailure()?.let { reportLoadFailure(MpvLoadFailure.OPEN_FAILED, it) }
+    }
+
+    /**
+     * Ends a load that failed to open, once ([loadGenerations] has claimed it): stops mpv, which
+     * also ends the walk through the segments of a failed HLS open, clears the spinner and
+     * reports the error. Either thread, but everything past the log runs on the main one, behind
+     * the check that no newer load began since the claim: load() runs there, and a `stop` sent
+     * from the event thread after it began would end the load that replaced this one.
+     */
+    private fun reportLoadFailure(failure: MpvLoadFailure, generation: Long) {
+        Log.w(TAG, "mpv load failed: ${failure.name}")
+        mainHandler.post {
+            if (!isRunning || !loadGenerations.isLatest(generation)) return@post
+            mpv?.command(arrayOf("stop"))
+            _isLoading = false
+            delegate?.onLoadingChanged(false)
+            delegate?.onFatalError(failure.wireName)
         }
     }
 
@@ -869,6 +928,8 @@ class MPVLayerRenderer(
         mpv?.observeProperty("paused-for-cache", MPV_FORMAT_FLAG)
         mpv?.observeProperty("demuxer-cache-duration", MPV_FORMAT_DOUBLE)
         mpv?.observeProperty("eof-reached", MPV_FORMAT_FLAG)
+        // A stream mpv cannot open ends in idle; see failLoadIfIdle.
+        mpv?.observeProperty("idle-active", MPV_FORMAT_FLAG)
         // Video dimensions for PiP aspect ratio
         mpv?.observeProperty("video-params/w", MPV_FORMAT_INT64)
         mpv?.observeProperty("video-params/h", MPV_FORMAT_INT64)
@@ -1378,6 +1439,7 @@ class MPVLayerRenderer(
                     didNotifyPlaybackEnd = false
                 }
             }
+            "idle-active" -> if (value) failLoadIfIdle()
         }
     }
     
@@ -1436,6 +1498,9 @@ class MPVLayerRenderer(
                 }
             }
             MPVLib.MPV_EVENT_FILE_LOADED -> {
+                // The timer stays: it is a no-op once the load opened, and this event may be
+                // the replaced file's, which must not take the new load's timer away.
+                loadGenerations.markLoaded()
                 didNotifyPlaybackEnd = false
                 // Add external subtitles now that file is loaded
                 if (pendingExternalSubtitles.isNotEmpty()) {
@@ -1516,6 +1581,8 @@ class MPVLayerRenderer(
                 }
             }
             MPVLib.MPV_EVENT_END_FILE -> {
+                // Only an EOF ends playback here; a stream that failed to open is the
+                // idle-active property's, see failLoadIfIdle.
                 Log.i(TAG, "File ended, stopped or failed (MPV_EVENT_END_FILE)")
                 val eof = mpv?.getPropertyBoolean("eof-reached") ?: false
                 if (eof) {

@@ -26,6 +26,11 @@ interface TransportEngine {
         fun onReadyToSeek()
         fun onTracksReady()
         fun onError(message: String)
+        // An error after which nothing plays: a load that failed, an engine that died. [onError]
+        // is the rest, one command a remote engine refused while the receiver keeps playing.
+        fun onFatalError(message: String) {
+            onError(message)
+        }
         fun onVideoDimensionsChanged(width: Int, height: Int)
         fun onPlaybackEnded() {}
         fun onChaptersChanged(chapters: List<Map<String, Any>>) {}

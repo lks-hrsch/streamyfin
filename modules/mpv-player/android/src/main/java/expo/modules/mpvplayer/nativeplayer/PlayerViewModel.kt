@@ -11,6 +11,7 @@ import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import expo.modules.mpvplayer.MpvLoadFailure
 import expo.modules.mpvplayer.cast.target.RemoteTargetHub
 import expo.modules.mpvplayer.cast.target.RemoteTargetListener
 import expo.modules.mpvplayer.cast.target.RemoteTargetSnapshot
@@ -232,6 +233,9 @@ class PlayerViewModel : PlayerEngine.Delegate {
     var isHoldSpeedActive by mutableStateOf(false)
     var isPipActive by mutableStateOf(false)
     var errorMessage by mutableStateOf<String?>(null)
+    // Whether the error ended playback (a failed load, an engine that died) and not one command a
+    // remote engine refused while the receiver plays on: only then does the phone chrome say so.
+    var errorEndsPlayback by mutableStateOf(false)
     var isZoomedToFill by mutableStateOf(false)
     var subtitleScale by mutableDoubleStateOf(1.0)
         private set
@@ -409,6 +413,13 @@ class PlayerViewModel : PlayerEngine.Delegate {
 
     fun str(key: String, fallback: String? = null): String = strings.get(key, fallback)
 
+    /**
+     * What the error overlays say. A stream mpv could not open arrives as its code, which is told
+     * in the user's language; any other error is its own text.
+     */
+    val errorBody: String?
+        get() = errorMessage?.let { if (MpvLoadFailure.isWireName(it)) str("playbackErrorDetail") else it }
+
     // Controllers
     var volumeController: SystemVolumeController? = null
     var brightnessController: BrightnessController? = null
@@ -535,6 +546,7 @@ class PlayerViewModel : PlayerEngine.Delegate {
         showSubtitleSearch = false
         downloadingResultId = null
         errorMessage = null
+        errorEndsPlayback = false
         seekFeedbackVisible = false
         showExitConfirmation = false
         tvMenuRoute = emptyList()
@@ -1067,6 +1079,11 @@ class PlayerViewModel : PlayerEngine.Delegate {
         onDismissRequested?.invoke("closeButton")
     }
 
+    /** The error overlay's Close. */
+    fun dismissError() {
+        onDismissRequested?.invoke("error")
+    }
+
     // MARK: - Sleep Timer
     fun setSleepTimer(minutes: Int) {
         if (syncPlayActive) return
@@ -1496,6 +1513,17 @@ class PlayerViewModel : PlayerEngine.Delegate {
         if (isTearingDown) return
         errorMessage = message
         emit?.invoke("onError", mapOf("error" to message))
+    }
+
+    override fun onFatalError(message: String) {
+        if (isTearingDown) return
+        // Autoplay leaves pause=false on a load that never opened. Like the iOS chrome, stop
+        // reading as playing, or the screen stays on and the media session plays under the card.
+        errorEndsPlayback = true
+        isPlaying = false
+        autoHideJob?.cancel()
+        onPlaybackStateSync?.invoke()
+        onError(message)
     }
 
     override fun onVideoDimensionsChanged(width: Int, height: Int) {

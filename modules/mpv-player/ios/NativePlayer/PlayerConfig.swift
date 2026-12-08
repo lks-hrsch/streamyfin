@@ -174,7 +174,7 @@ struct UIOptionsRecord: Record {
 	@Field var subtitleSearchDefaultLanguage: String = "eng"
 	/// Localized UI labels from JS i18n (keys: skipIntro, skipCredits,
 	/// nextEpisode, playNow, cancel, episodes, speed, audio, subtitles,
-	/// chapters, technicalInfo, playbackError, close, off, quality,
+	/// chapters, technicalInfo, playbackError, playbackErrorDetail, close, off, quality,
 	/// subtitleSize, subtitleSync, audioSync, volumeBoost, rotate,
 	/// lockControls, unlock, zoomToFill, stillWatching, continueWatching,
 	/// goBack, endsAt, stop, stopPlayback, stopPlayingTitle,

@@ -144,6 +144,7 @@ export const buildNativePlayerStrings = (
   chapters: t("chapters.title"),
   technicalInfo: t("player.menu.show_technical_info"),
   playbackError: t("player.error"),
+  playbackErrorDetail: t("player.an_error_occurred_while_playing_the_video"),
   close: t("common.close"),
   reset: t("library.filters.reset"),
   off: t("common.none"),

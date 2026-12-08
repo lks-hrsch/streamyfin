@@ -24,6 +24,7 @@ class PlayerStrings(private val strings: Map<String, String>) {
             "chapters" to "Chapters",
             "technicalInfo" to "Technical Info",
             "playbackError" to "Playback Error",
+            "playbackErrorDetail" to "An error occurred while playing the video.",
             "close" to "Close",
             "off" to "Off",
             "quality" to "Quality",
