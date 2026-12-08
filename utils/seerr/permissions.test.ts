@@ -1,5 +1,6 @@
 import {
   canCreateIssues,
+  canManageRequests,
   canSeeRecentlyAdded,
   hasPermission,
   Permission,
@@ -96,5 +97,20 @@ describe("canCreateIssues", () => {
     expect(canCreateIssues(Permission.NONE)).toBe(false);
     // No Seerr user signed in.
     expect(canCreateIssues(undefined)).toBe(false);
+  });
+});
+
+// Approve and decline show for those who decide on requests only: anyone
+// else would press them to be refused.
+describe("canManageRequests", () => {
+  test("lets those who manage requests decide, administrators included", () => {
+    expect(canManageRequests(Permission.MANAGE_REQUESTS)).toBe(true);
+    expect(canManageRequests(Permission.ADMIN)).toBe(true);
+  });
+
+  test("refuses everyone else", () => {
+    expect(canManageRequests(Permission.REQUEST)).toBe(false);
+    // No Seerr user signed in.
+    expect(canManageRequests(undefined)).toBe(false);
   });
 });

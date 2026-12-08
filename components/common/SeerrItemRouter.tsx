@@ -2,7 +2,8 @@ import { useSegments } from "expo-router";
 import type React from "react";
 import { type PropsWithChildren } from "react";
 import { TouchableOpacity, type TouchableOpacityProps } from "react-native";
-import useRouter from "@/hooks/useAppRouter";
+import { useOpenSeerrTitle } from "@/hooks/useOpenSeerrTitle";
+import { seerrTabGroup } from "@/utils/seerr/navigation";
 import type {
   MovieDetails,
   MovieResult,
@@ -30,18 +31,24 @@ export const TouchableSeerrRouter: React.FC<PropsWithChildren<Props>> = ({
   children,
   ...props
 }) => {
-  const router = useRouter();
+  const openTitle = useOpenSeerrTitle();
   const segments = useSegments();
 
-  const from = (segments as string[])[2] || "(home)";
+  const from = seerrTabGroup(segments as string[]);
+  if (!from) return null;
 
-  if (from === "(home)" || from === "(search)" || from === "(libraries)")
-    return (
-      <TouchableOpacity
-        onPress={() => {
-          if (!result) return;
+  return (
+    <TouchableOpacity
+      onPress={() => {
+        if (!result) return;
 
-          router.push({
+        // A details answer carries no media type of its own: the card's.
+        openTitle(
+          {
+            mediaType: ("mediaType" in result && result.mediaType) || mediaType,
+            mediaInfo: result.mediaInfo,
+          },
+          {
             pathname: `/(auth)/(tabs)/${from}/seerr/page`,
             // @ts-expect-error
             params: {
@@ -52,13 +59,12 @@ export const TouchableSeerrRouter: React.FC<PropsWithChildren<Props>> = ({
               posterSrc,
               mediaType,
             },
-          });
-        }}
-        {...props}
-      >
-        {children}
-      </TouchableOpacity>
-    );
-
-  return null;
+          },
+        );
+      }}
+      {...props}
+    >
+      {children}
+    </TouchableOpacity>
+  );
 };

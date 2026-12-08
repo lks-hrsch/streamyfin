@@ -2,6 +2,18 @@ import type { BaseItemDto } from "@jellyfin/sdk/lib/generated-client/models";
 import type { TFunction } from "i18next";
 import { seasonLabel } from "@/utils/seasonLabel";
 
+/**
+ * An episode's short code, S1:E3, as cards, queues and the series pages show
+ * it. Undefined unless the episode has both numbers: the code is no use with
+ * half of it, and a template filled with nothing read "Sundefined:Eundefined".
+ */
+export const episodeCode = (
+  episode: Pick<BaseItemDto, "ParentIndexNumber" | "IndexNumber">,
+): string | undefined =>
+  episode.ParentIndexNumber != null && episode.IndexNumber != null
+    ? `S${episode.ParentIndexNumber}:E${episode.IndexNumber}`
+    : undefined;
+
 /** "Episode N" in the app's language, nothing for an episode without a number. */
 export const episodeNumberLabel = (
   t: TFunction,

@@ -1,10 +1,8 @@
 import type { BaseItemDto } from "@jellyfin/sdk/lib/generated-client/models";
-import { useAtomValue } from "jotai";
 import type React from "react";
 import { TVFocusGuideView } from "react-native";
 import { TVCastSection } from "@/components/tv/TVCastSection";
 import { useSeriesCast } from "@/hooks/useSeriesCast";
-import { apiAtom } from "@/providers/JellyfinProvider";
 import { scaleSize } from "@/utils/scaleSize";
 
 interface Props {
@@ -28,7 +26,6 @@ export const TVSeriesCast: React.FC<Props> = ({
   horizontalPadding,
   titleInset,
 }) => {
-  const api = useAtomValue(apiAtom);
   const cast = useSeriesCast(item);
 
   // Offline the cast is empty: the person pages need the server. An empty row
@@ -49,7 +46,6 @@ export const TVSeriesCast: React.FC<Props> = ({
     >
       <TVCastSection
         cast={cast}
-        apiBasePath={api?.basePath}
         onActorPress={onPersonPress}
         disabled={disabled}
         horizontalPadding={horizontalPadding}

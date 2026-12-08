@@ -1,5 +1,9 @@
 import type { BaseItemKind } from "@jellyfin/sdk/lib/generated-client/models";
-import { canPlayInRemoteSession, isPlayableItem } from "./isPlayableItem";
+import {
+  canPlayInRemoteSession,
+  isPlayableItem,
+  playableQueueItems,
+} from "./isPlayableItem";
 
 describe("isPlayableItem", () => {
   test.each<BaseItemKind>([
@@ -127,5 +131,19 @@ describe("canPlayInRemoteSession", () => {
     expect(
       canPlayInRemoteSession({ Type: "SomethingNew" as BaseItemKind }),
     ).toBe(true);
+  });
+});
+
+describe("playableQueueItems", () => {
+  // The server lists a missing or unaired episode as a "Virtual" placeholder
+  // with no file behind it: a queue or a Play that picked one failed.
+  test("leaves out placeholders and entries without an id", () => {
+    expect(
+      playableQueueItems([
+        { Id: "on-disk", LocationType: "FileSystem" },
+        { Id: "missing", LocationType: "Virtual" },
+        { Name: "no id" },
+      ]).map((item) => item.Id),
+    ).toEqual(["on-disk"]);
   });
 });
