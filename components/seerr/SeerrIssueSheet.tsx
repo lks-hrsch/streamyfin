@@ -38,20 +38,15 @@ interface Props {
   subject?: string;
   /** The episode of a series the issue is about. */
   episode?: IssueEpisode;
-  /**
-   * False while the page does not know which title it shows: a submit then
-   * does nothing.
-   */
-  ready?: boolean;
 }
 
 /**
  * The phone's report issue sheet: the kind of issue, what is wrong, and Seerr
- * files it against the title. Shared by the Seerr page and the library's
- * movie and episode pages. The TV has its own, `tv-issue-modal`.
+ * files it against the title. Opened from the library's movie, episode and
+ * series pages. The TV has its own, `tv-issue-modal`.
  */
 export const SeerrIssueSheet = forwardRef<SeerrIssueSheetRef, Props>(
-  ({ mediaId, subject, episode, ready = true }, ref) => {
+  ({ mediaId, subject, episode }, ref) => {
     const { t } = useTranslation();
     const { seerrApi } = useSeerr();
     const sheetRef = useRef<BottomSheetModal>(null);
@@ -78,14 +73,7 @@ export const SeerrIssueSheet = forwardRef<SeerrIssueSheetRef, Props>(
     const submit = useCallback(() => {
       // A title Seerr has never seen carries no mediaInfo, so there is nothing
       // to file an issue against.
-      if (
-        !ready ||
-        !seerrApi ||
-        !issueType ||
-        !message ||
-        mediaId === undefined
-      )
-        return;
+      if (!seerrApi || !issueType || !message || mediaId === undefined) return;
       // A second tap while the first is on its way would file the issue twice.
       if (!submission.start()) return;
       const report = issueReport(message, episode);
@@ -103,7 +91,7 @@ export const SeerrIssueSheet = forwardRef<SeerrIssueSheetRef, Props>(
           writeErrorLog("Seerr submitIssue failed", String(error));
         })
         .finally(() => submission.finish());
-    }, [ready, seerrApi, mediaId, issueType, message, episode, submission]);
+    }, [seerrApi, mediaId, issueType, message, episode, submission]);
 
     return (
       <BottomSheetModal

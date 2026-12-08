@@ -144,14 +144,10 @@ describe("SeerrIssueSheet", () => {
     expect(mockSubmitIssue).not.toHaveBeenCalled();
   });
 
-  // A title Seerr has never seen has no record to file against, and the
-  // Seerr page sends nothing before it knows which title it shows.
+  // A title Seerr has never seen has no record to file against.
   test("sends nothing without a title to file it against", async () => {
-    const view = await render(<SeerrIssueSheet mediaId={undefined} />);
+    await render(<SeerrIssueSheet mediaId={undefined} />);
     await fillIn("Audio", "No sound");
-    await submit();
-
-    await view.rerender(<SeerrIssueSheet mediaId={42} ready={false} />);
     await submit();
 
     expect(mockSubmitIssue).not.toHaveBeenCalled();
