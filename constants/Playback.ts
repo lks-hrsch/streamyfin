@@ -139,6 +139,8 @@ export const PLAYBACK_PROGRESS_QUERY_KEYS: readonly (readonly string[])[] = [
   ["nextUp-all"],
   ["nextUp"],
   ["episodes"],
+  // A series page's every episode, which its Play row names the next of.
+  ["AllEpisodes"],
   ["seasons"],
   ["home"],
   ["downloadedItems"],

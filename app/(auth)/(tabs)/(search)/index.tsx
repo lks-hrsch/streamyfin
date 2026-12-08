@@ -32,29 +32,25 @@ import {
   getItemNavigation,
   TouchableItemRouter,
 } from "@/components/common/TouchableItemRouter";
+import SeerrPoster from "@/components/posters/SeerrPoster";
 import { LoadingSkeleton } from "@/components/search/LoadingSkeleton";
 import { SearchItemWrapper } from "@/components/search/SearchItemWrapper";
 import { SearchSortMenu } from "@/components/search/SearchSortMenu";
-import { SearchTabButtons } from "@/components/search/SearchTabButtons";
-import {
-  type SearchType,
-  showSearchSort,
-} from "@/components/search/searchFilters";
+import { searchView, showSearchSort } from "@/components/search/searchFilters";
 import {
   LIBRARY_SORTS,
   type LibrarySort,
   type SortOrder,
   sortLibraryResults,
-  sortSeerrResults,
 } from "@/components/search/searchSort";
 import { TVSearchPage } from "@/components/search/TVSearchPage";
-import {
-  SeerrIndexPage,
-  SeerrSearchSort,
-} from "@/components/seerr/SeerrIndexPage";
+import { SeerrIndexPage } from "@/components/seerr/SeerrIndexPage";
 import { SEARCH_RESULT_LIMIT } from "@/constants/Search";
 import useRouter from "@/hooks/useAppRouter";
+import { useOpenSeerrTitle } from "@/hooks/useOpenSeerrTitle";
 import { useSeerr } from "@/hooks/useSeerr";
+import { useSeerrLibraryMatches } from "@/hooks/useSeerrLibraryMatches";
+import { useSeerrLibrarySearch } from "@/hooks/useSeerrLibrarySearch";
 import { useServerVersion } from "@/hooks/useServerVersion";
 import { useTVItemActionModal } from "@/hooks/useTVItemActionModal";
 import { useTVOptionModal } from "@/hooks/useTVOptionModal";
@@ -66,10 +62,10 @@ import { eventBus } from "@/utils/eventBus";
 import { getItemImageUrl } from "@/utils/jellyfin/image/getItemImageUrl";
 import { searchPeople, searchStudios } from "@/utils/jellyfin/search";
 import { logAndCaptureError } from "@/utils/log";
+import { withSeerrMatches } from "@/utils/seerr/librarySearch";
 import { isSeerrQuery } from "@/utils/seerr/queries";
-import { searchSeerr } from "@/utils/seerr/search";
 import { loadDiscoverSliders } from "@/utils/seerr/sliders";
-import type { MovieResult, PersonResult, TvResult } from "@/utils/seerr/types";
+import type { MovieResult, TvResult } from "@/utils/seerr/types";
 import { MediaType } from "@/utils/seerr/types";
 import { createStreamystatsApi } from "@/utils/streamystats";
 
@@ -83,7 +79,11 @@ const exampleSearches = [
 ];
 
 // The people and studio requests are covered by utils/jellyfin/search.test.ts,
-// the TV's studio section by components/search/TVSearchPage.test.tsx.
+// the TV's studio section by components/search/TVSearchPage.test.tsx, what
+// Seerr adds under the library's results by hooks/useSeerrLibrarySearch.test.tsx,
+// the library's titles Seerr finds for a text in another language by
+// hooks/useSeerrLibraryMatches.test.tsx, and both by
+// utils/seerr/librarySearch.test.ts.
 /** Side of an artist's round photo in the search results, in points. */
 const SEARCH_ARTIST_ARTWORK_SIZE = 80;
 
@@ -94,6 +94,7 @@ export default function SearchPage() {
   const params = useLocalSearchParams();
   const insets = useSafeAreaInsets();
   const router = useRouter();
+  const openTitle = useOpenSeerrTitle();
   const { showItemActions } = useTVItemActionModal();
   const { showOptions } = useTVOptionModal();
   const segments = useSegments();
@@ -105,10 +106,8 @@ export default function SearchPage() {
 
   const { q } = params as { q: string };
 
-  const [searchType, setSearchType] = useState<SearchType>("Library");
-
-  // Pulling down asks again for what the screen shows: Discover's rows and
-  // the results of either search.
+  // Pulling down asks again for what the screen shows: Discover's rows, or
+  // the results of the search.
   const queryClient = useQueryClient();
   const [refreshing, setRefreshing] = useState(false);
   const refresh = useCallback(async () => {
@@ -136,10 +135,6 @@ export default function SearchPage() {
 
   const { settings } = useSettings();
   const { seerrApi } = useSeerr();
-  const [seerrOrderBy, setSeerrOrderBy] = useState<SeerrSearchSort>(
-    SeerrSearchSort[SeerrSearchSort.DEFAULT] as unknown as SeerrSearchSort,
-  );
-  const [seerrSortOrder, setSeerrSortOrder] = useState<SortOrder>("desc");
   // Relevance is the order the search engine answered with. Ascending, as
   // the library pages start.
   const [librarySort, setLibrarySort] = useState<LibrarySort>("Relevance");
@@ -159,10 +154,13 @@ export default function SearchPage() {
     async ({
       types,
       query,
+      fields = [],
       signal,
     }: {
       types: BaseItemKind[];
       query: string;
+      // Asked for on top of DateCreated, which the sort by date added needs.
+      fields?: ItemFields[];
       signal?: AbortSignal;
     }): Promise<BaseItemDto[]> => {
       if (!api || !query) {
@@ -179,7 +177,7 @@ export default function SearchPage() {
               recursive: true,
               userId: user?.Id,
               // For the sort by date added.
-              fields: [ItemFields.DateCreated],
+              fields: [ItemFields.DateCreated, ...fields],
             },
             { signal },
           );
@@ -232,7 +230,7 @@ export default function SearchPage() {
             {
               ids: allIds,
               enableImageTypes: ["Primary", "Backdrop", "Thumb"],
-              fields: [ItemFields.DateCreated],
+              fields: [ItemFields.DateCreated, ...fields],
             },
             { signal },
           );
@@ -264,7 +262,7 @@ export default function SearchPage() {
           {
             ids,
             enableImageTypes: ["Primary", "Backdrop", "Thumb"],
-            fields: [ItemFields.DateCreated],
+            fields: [ItemFields.DateCreated, ...fields],
           },
           { signal },
         );
@@ -366,26 +364,39 @@ export default function SearchPage() {
     };
   }, []);
 
-  const { data: moviesFound, isFetching: l1 } = useQuery({
+  // The TMDB numbers keep a film or a series found here out of the titles
+  // Seerr lists as not in the library (notInLibrary). Jellyfin's item search
+  // leaves ProviderIds out unless asked for them.
+  const {
+    data: moviesFound,
+    isFetching: l1,
+    isPending: moviesPending,
+  } = useQuery({
     queryKey: ["search", "movies", debouncedSearch],
     queryFn: ({ signal }) =>
       searchFn({
         query: debouncedSearch,
         types: ["Movie"],
+        fields: [ItemFields.ProviderIds],
         signal,
       }),
-    enabled: searchType === "Library" && debouncedSearch.length > 0,
+    enabled: debouncedSearch.length > 0,
   });
 
-  const { data: seriesFound, isFetching: l2 } = useQuery({
+  const {
+    data: seriesFound,
+    isFetching: l2,
+    isPending: seriesPending,
+  } = useQuery({
     queryKey: ["search", "series", debouncedSearch],
     queryFn: ({ signal }) =>
       searchFn({
         query: debouncedSearch,
         types: ["Series"],
+        fields: [ItemFields.ProviderIds],
         signal,
       }),
-    enabled: searchType === "Library" && debouncedSearch.length > 0,
+    enabled: debouncedSearch.length > 0,
   });
 
   const { data: episodesFound, isFetching: l3 } = useQuery({
@@ -396,7 +407,7 @@ export default function SearchPage() {
         types: ["Episode"],
         signal,
       }),
-    enabled: searchType === "Library" && debouncedSearch.length > 0,
+    enabled: debouncedSearch.length > 0,
   });
 
   const { data: collectionsFound, isFetching: l7 } = useQuery({
@@ -407,7 +418,7 @@ export default function SearchPage() {
         types: ["BoxSet"],
         signal,
       }),
-    enabled: searchType === "Library" && debouncedSearch.length > 0,
+    enabled: debouncedSearch.length > 0,
   });
 
   // Jellyfin's own search asks the Persons API, which can leave the musicians
@@ -437,7 +448,7 @@ export default function SearchPage() {
             types: ["Person"],
             signal,
           }),
-    enabled: searchType === "Library" && debouncedSearch.length > 0,
+    enabled: debouncedSearch.length > 0,
   });
 
   // Always Jellyfin: neither Marlin nor Streamystats indexes studios.
@@ -450,7 +461,7 @@ export default function SearchPage() {
         query: debouncedSearch,
         signal,
       }),
-    enabled: searchType === "Library" && debouncedSearch.length > 0,
+    enabled: debouncedSearch.length > 0,
   });
 
   // Music search queries - always use Jellyfin since Streamystats doesn't support music
@@ -462,7 +473,7 @@ export default function SearchPage() {
         types: ["MusicArtist"],
         signal,
       }),
-    enabled: searchType === "Library" && debouncedSearch.length > 0,
+    enabled: debouncedSearch.length > 0,
   });
 
   const { data: albumsFound, isFetching: l10 } = useQuery({
@@ -473,7 +484,7 @@ export default function SearchPage() {
         types: ["MusicAlbum"],
         signal,
       }),
-    enabled: searchType === "Library" && debouncedSearch.length > 0,
+    enabled: debouncedSearch.length > 0,
   });
 
   const { data: songsFound, isFetching: l11 } = useQuery({
@@ -484,7 +495,7 @@ export default function SearchPage() {
         types: ["Audio"],
         signal,
       }),
-    enabled: searchType === "Library" && debouncedSearch.length > 0,
+    enabled: debouncedSearch.length > 0,
   });
 
   const { data: playlistsFound, isFetching: l12 } = useQuery({
@@ -495,7 +506,22 @@ export default function SearchPage() {
         types: ["Playlist"],
         signal,
       }),
-    enabled: searchType === "Library" && debouncedSearch.length > 0,
+    enabled: debouncedSearch.length > 0,
+  });
+
+  const foundTitles = useMemo(
+    () => [...(moviesFound ?? []), ...(seriesFound ?? [])],
+    [moviesFound, seriesFound],
+  );
+  // The library's titles typed in another language than its metadata:
+  // Jellyfin's search only knows each item's name and original title, so
+  // "Tribute von Panem" found nothing in a library holding The Hunger Games.
+  // Seerr's search knows every translation and which item it is.
+  const seerrLibraryMatches = useSeerrLibraryMatches({
+    seerrApi,
+    query: debouncedSearch,
+    found: foundTitles,
+    settled: !moviesPending && !seriesPending,
   });
 
   // The Library results in the order picked, for the phone and the TV alike.
@@ -514,8 +540,12 @@ export default function SearchPage() {
     const sorted = (items?: BaseItemDto[]) =>
       sortLibraryResults(items, librarySort, librarySortOrder);
     return {
-      movies: sorted(moviesFound),
-      series: sorted(seriesFound),
+      movies: sorted(
+        withSeerrMatches(moviesFound, seerrLibraryMatches.items, "Movie"),
+      ),
+      series: sorted(
+        withSeerrMatches(seriesFound, seerrLibraryMatches.items, "Series"),
+      ),
       episodes: sorted(episodesFound),
       collections: sorted(collectionsFound),
       actors: sorted(actorsFound),
@@ -528,6 +558,7 @@ export default function SearchPage() {
   }, [
     moviesFound,
     seriesFound,
+    seerrLibraryMatches.items,
     episodesFound,
     collectionsFound,
     actorsFound,
@@ -566,9 +597,45 @@ export default function SearchPage() {
     playlists,
   ]);
 
+  // With nothing found yet, Seerr may still find the title in another
+  // language: "No results" is held back until it has answered. With results,
+  // they show at once and Seerr's join the rows' ends.
   const loading = useMemo(() => {
-    return l1 || l2 || l3 || l7 || l8 || l9 || l10 || l11 || l12 || l13;
-  }, [l1, l2, l3, l7, l8, l9, l10, l11, l12, l13]);
+    return (
+      l1 ||
+      l2 ||
+      l3 ||
+      l7 ||
+      l8 ||
+      l9 ||
+      l10 ||
+      l11 ||
+      l12 ||
+      l13 ||
+      (noResults && seerrLibraryMatches.pending)
+    );
+  }, [
+    l1,
+    l2,
+    l3,
+    l7,
+    l8,
+    l9,
+    l10,
+    l11,
+    l12,
+    l13,
+    noResults,
+    seerrLibraryMatches.pending,
+  ]);
+
+  // What Seerr could add, under the library's results. Its first page only:
+  // this runs for every text typed.
+  const seerrNotInLibrary = useSeerrLibrarySearch({
+    seerrApi,
+    query: debouncedSearch,
+    found: foundTitles,
+  });
 
   // TV item press handler
   const handleItemPress = useCallback(
@@ -579,85 +646,17 @@ export default function SearchPage() {
     [from, router],
   );
 
-  // Seerr search for TV
-  const { data: seerrTVResults, isFetching: seerrTVLoading } = useQuery({
-    queryKey: ["search", "seerr", "tv", debouncedSearch],
-    queryFn: async () => {
-      return await searchSeerr(seerrApi, debouncedSearch);
-    },
-    enabled:
-      Platform.isTV &&
-      !!seerrApi &&
-      searchType === "Discover" &&
-      debouncedSearch.length > 0,
-  });
-
-  // Seerr's results for TV, sorted as the phone sorts them.
-  const seerrMovieResults = useMemo(
-    () =>
-      sortSeerrResults(
-        seerrTVResults?.filter(
-          (r) => r.mediaType === MediaType.MOVIE,
-        ) as MovieResult[],
-        seerrOrderBy,
-        seerrSortOrder,
-        (m) => m?.title,
-        debouncedSearch,
-      ),
-    [seerrTVResults, seerrOrderBy, seerrSortOrder, debouncedSearch],
-  );
-
-  const seerrTvResults = useMemo(
-    () =>
-      sortSeerrResults(
-        seerrTVResults?.filter(
-          (r) => r.mediaType === MediaType.TV,
-        ) as TvResult[],
-        seerrOrderBy,
-        seerrSortOrder,
-        (t) => t?.name,
-        debouncedSearch,
-      ),
-    [seerrTVResults, seerrOrderBy, seerrSortOrder, debouncedSearch],
-  );
-
-  const seerrPersonResults = useMemo(
-    () =>
-      sortSeerrResults(
-        seerrTVResults?.filter(
-          (r) => r.mediaType === "person",
-        ) as PersonResult[],
-        seerrOrderBy,
-        seerrSortOrder,
-        (p) => p?.name,
-        debouncedSearch,
-      ),
-    [seerrTVResults, seerrOrderBy, seerrSortOrder, debouncedSearch],
-  );
-
-  const seerrTVNoResults = useMemo(() => {
-    return (
-      !seerrMovieResults?.length &&
-      !seerrTvResults?.length &&
-      !seerrPersonResults?.length
-    );
-  }, [seerrMovieResults, seerrTvResults, seerrPersonResults]);
-
-  // Fetch discover settings for TV (when no search query in Discover mode)
+  // Seerr's Discover rows, what the TV page shows until something is typed.
   const { data: discoverSliders } = useQuery({
     queryKey: ["search", "seerr", "discoverSettings", "tv"],
     queryFn: () => loadDiscoverSliders(seerrApi),
-    enabled:
-      Platform.isTV &&
-      !!seerrApi &&
-      searchType === "Discover" &&
-      debouncedSearch.length === 0,
+    enabled: Platform.isTV && !!seerrApi && debouncedSearch.length === 0,
   });
 
   // TV Seerr press handlers
   const handleSeerrMoviePress = useCallback(
     (item: MovieResult) => {
-      router.push({
+      openTitle(item, {
         pathname: "/(auth)/(tabs)/(search)/seerr/page",
         params: {
           mediaTitle: item.title,
@@ -672,12 +671,12 @@ export default function SearchPage() {
         },
       });
     },
-    [router, seerrApi],
+    [openTitle, seerrApi],
   );
 
   const handleSeerrTvPress = useCallback(
     (item: TvResult) => {
-      router.push({
+      openTitle(item, {
         pathname: "/(auth)/(tabs)/(search)/seerr/page",
         params: {
           mediaTitle: item.name,
@@ -692,28 +691,18 @@ export default function SearchPage() {
         },
       });
     },
-    [router, seerrApi],
+    [openTitle, seerrApi],
   );
 
-  const handleSeerrPersonPress = useCallback(
-    (item: PersonResult) => {
-      router.push(`/(auth)/seerr/person/${item.id}` as any);
+  const handleSeerrResultPress = useCallback(
+    (item: MovieResult | TvResult) => {
+      if (item.mediaType === MediaType.MOVIE) handleSeerrMoviePress(item);
+      else handleSeerrTvPress(item);
     },
-    [router],
+    [handleSeerrMoviePress, handleSeerrTvPress],
   );
 
-  // The sort of the tab on screen: Seerr's for Discover, the Library's
-  // otherwise. Relevance has no order to pick.
-  const seerrSorts = useMemo(
-    () =>
-      Object.keys(SeerrSearchSort)
-        .filter((v) => Number.isNaN(Number(v)))
-        .map((value) => ({
-          value,
-          label: t(`home.settings.plugins.seerr.order_by.${value}`),
-        })),
-    [t],
-  );
+  // The sort of the results. Relevance has no order to pick.
   const librarySorts = useMemo(
     () =>
       LIBRARY_SORTS.map((value) => ({
@@ -722,23 +711,13 @@ export default function SearchPage() {
       })),
     [t],
   );
-  const sortMenu =
-    searchType === "Discover"
-      ? {
-          sorts: seerrSorts,
-          sort: seerrOrderBy as unknown as string,
-          onSort: (value: string) =>
-            setSeerrOrderBy(value as unknown as SeerrSearchSort),
-          order: seerrSortOrder as SortOrder | undefined,
-          onOrder: setSeerrSortOrder,
-        }
-      : {
-          sorts: librarySorts,
-          sort: librarySort as string,
-          onSort: (value: string) => setLibrarySort(value as LibrarySort),
-          order: librarySort === "Relevance" ? undefined : librarySortOrder,
-          onOrder: setLibrarySortOrder,
-        };
+  const sortMenu = {
+    sorts: librarySorts,
+    sort: librarySort as string,
+    onSort: (value: string) => setLibrarySort(value as LibrarySort),
+    order: librarySort === "Relevance" ? undefined : librarySortOrder,
+    onOrder: setLibrarySortOrder,
+  };
 
   // On TV, as on the TV library page: a sheet for the sort, one for the order.
   const tvSortButtons = showSearchSort(debouncedSearch)
@@ -771,6 +750,10 @@ export default function SearchPage() {
       }
     : undefined;
 
+  // One search, no tabs: Discover's rows to browse until something is typed
+  // (example searches without Seerr), then what the search found.
+  const view = searchView(debouncedSearch, !!seerrApi);
+
   // Render TV search page
   if (Platform.isTV) {
     return (
@@ -792,18 +775,9 @@ export default function SearchPage() {
         noResults={noResults}
         onItemPress={handleItemPress}
         onItemLongPress={showItemActions}
-        searchType={searchType}
-        setSearchType={setSearchType}
-        showDiscover={!!seerrApi}
         sortButtons={tvSortButtons}
-        seerrMovies={seerrMovieResults}
-        seerrTv={seerrTvResults}
-        seerrPersons={seerrPersonResults}
-        seerrLoading={seerrTVLoading}
-        seerrNoResults={seerrTVNoResults}
-        onSeerrMoviePress={handleSeerrMoviePress}
-        onSeerrTvPress={handleSeerrTvPress}
-        onSeerrPersonPress={handleSeerrPersonPress}
+        seerrNotInLibrary={seerrNotInLibrary}
+        onSeerrResultPress={handleSeerrResultPress}
         discoverSliders={discoverSliders}
       />
     );
@@ -826,28 +800,17 @@ export default function SearchPage() {
         className='flex flex-col'
         style={{ paddingTop: Platform.OS === "android" ? 10 : 0 }}
       >
-        {/* The tabs come with Seerr; the sort with any search, so the Library
-            results sort without Seerr too. */}
-        {(seerrApi || showSearchSort(debouncedSearch)) && (
+        {/* Covered by components/search/searchFilters.test.ts. */}
+        {showSearchSort(debouncedSearch) && (
           <View className='pl-4 pr-4 flex flex-row'>
-            {seerrApi && (
-              <SearchTabButtons
-                searchType={searchType}
-                setSearchType={setSearchType}
-                t={t}
-              />
-            )}
-            {/* Covered by components/search/searchFilters.test.ts. */}
-            {showSearchSort(debouncedSearch) && (
-              <SearchSortMenu
-                sorts={sortMenu.sorts}
-                sort={sortMenu.sort}
-                onSort={sortMenu.onSort}
-                order={sortMenu.order}
-                onOrder={sortMenu.onOrder}
-                t={t}
-              />
-            )}
+            <SearchSortMenu
+              sorts={sortMenu.sorts}
+              sort={sortMenu.sort}
+              onSort={sortMenu.onSort}
+              order={sortMenu.order}
+              onOrder={sortMenu.onOrder}
+              t={t}
+            />
           </View>
         )}
 
@@ -855,7 +818,9 @@ export default function SearchPage() {
           <LoadingSkeleton isLoading={loading} />
         </View>
 
-        {searchType === "Library" ? (
+        {view === "discover" ? (
+          <SeerrIndexPage />
+        ) : (
           <View className={l1 || l2 ? "opacity-0" : "opacity-100"}>
             <CardRow
               enableActionSheet
@@ -1073,40 +1038,47 @@ export default function SearchPage() {
               }}
             />
           </View>
-        ) : (
-          <SeerrIndexPage
-            searchQuery={debouncedSearch}
-            sortType={seerrOrderBy}
-            order={seerrSortOrder}
-          />
         )}
 
-        {searchType === "Library" &&
-          (!loading && noResults && debouncedSearch.length > 0 ? (
-            <View>
-              <Text className='text-center text-lg font-bold mt-4'>
-                {t("search.no_results_found_for")}
-              </Text>
-              <Text className='text-xs text-purple-600 text-center'>
-                "{debouncedSearch}"
-              </Text>
-            </View>
-          ) : debouncedSearch.length === 0 ? (
-            <View className='mt-2 flex flex-col items-center space-y-2'>
-              {exampleSearches.map((e) => (
-                <TouchableOpacity
-                  onPress={() => {
-                    setSearch(e);
-                    searchBarRef.current?.setText(e);
-                  }}
-                  key={e}
-                  className='mb-2'
-                >
-                  <Text className='text-purple-600'>{e}</Text>
-                </TouchableOpacity>
-              ))}
-            </View>
-          ) : null)}
+        {view === "results" && !loading && noResults ? (
+          <View>
+            <Text className='text-center text-lg font-bold mt-4'>
+              {t("search.no_results_found_for")}
+            </Text>
+            <Text className='text-xs text-purple-600 text-center'>
+              "{debouncedSearch}"
+            </Text>
+          </View>
+        ) : view === "examples" ? (
+          <View className='mt-2 flex flex-col items-center space-y-2'>
+            {exampleSearches.map((e) => (
+              <TouchableOpacity
+                onPress={() => {
+                  setSearch(e);
+                  searchBarRef.current?.setText(e);
+                }}
+                key={e}
+                className='mb-2'
+              >
+                <Text className='text-purple-600'>{e}</Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+        ) : null}
+
+        {/* After the library's results, and after the line saying it has
+            none: what the user could request instead. */}
+        {view === "results" && !loading && seerrNotInLibrary.length > 0 && (
+          <View className='mt-4'>
+            <SearchItemWrapper
+              header={t("seerr.library_search.not_in_your_library")}
+              items={seerrNotInLibrary}
+              renderItem={(item: MovieResult | TvResult) => (
+                <SeerrPoster item={item} key={`${item.mediaType}-${item.id}`} />
+              )}
+            />
+          </View>
+        )}
       </View>
     </ScrollView>
   );

@@ -1,14 +1,10 @@
-import type {
-  BaseItemDto,
-  MediaSourceInfo,
-} from "@jellyfin/sdk/lib/generated-client/models";
+import type { BaseItemDto } from "@jellyfin/sdk/lib/generated-client/models";
 import { useNavigation } from "expo-router";
 import { useAtom } from "jotai";
 import React, { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Platform, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { type Bitrate } from "@/components/BitrateSelector";
 import { OutputButton } from "@/components/cast/OutputButton";
 import { HeaderButtonGroup } from "@/components/common/HeaderButton";
 import { ItemImage } from "@/components/common/ItemImage";
@@ -24,17 +20,21 @@ import { ParallaxScrollView } from "@/components/ParallaxPage";
 import { PlayButton } from "@/components/PlayButton";
 import { PlayedStatus } from "@/components/PlayedStatus";
 import { SimilarItems } from "@/components/SimilarItems";
+import { LibraryIssueButton } from "@/components/seerr/LibraryIssueButton";
+import { LibraryPendingRequest } from "@/components/seerr/SeerrPendingRequest";
 import { CurrentSeries } from "@/components/series/CurrentSeries";
 import { SeasonEpisodesCarousel } from "@/components/series/SeasonEpisodesCarousel";
 import { SyncPlayButton } from "@/components/syncplay/SyncPlayButton";
 import { SyncPlayQueueButton } from "@/components/syncplay/SyncPlayQueueButton";
 import { LOGO_HEIGHT } from "@/constants/Images";
-import useDefaultPlaySettings from "@/hooks/useDefaultPlaySettings";
+import {
+  type SelectedOptions,
+  useDefaultPlayOptions,
+} from "@/hooks/useDefaultPlaySettings";
 import { useImageColorsReturn } from "@/hooks/useImageColorsReturn";
 import { useOrientation } from "@/hooks/useOrientation";
-import { useVersionItemState } from "@/hooks/useVersionItem";
+import { useVersionPlayItem } from "@/hooks/useVersionPlayItem";
 import * as ScreenOrientation from "@/packages/expo-screen-orientation";
-import { useDownload } from "@/providers/DownloadProvider";
 import { apiAtom, userAtom } from "@/providers/JellyfinProvider";
 import { useOfflineMode } from "@/providers/OfflineModeProvider";
 import { useSettings } from "@/utils/atoms/settings";
@@ -43,7 +43,6 @@ import {
   canPlayInRemoteSession,
   isPlayableItem,
 } from "@/utils/jellyfin/media/isPlayableItem";
-import { getPlayingRunTimeTicks } from "@/utils/jellyfin/mediaSourceVersion";
 import { AddToFavorites } from "./AddToFavorites";
 import { AddToWatchlist } from "./AddToWatchlist";
 import { ItemHeader } from "./ItemHeader";
@@ -59,12 +58,8 @@ const HEADER_HEIGHT = 350;
 const MOVIE_HEADER_HEIGHT = 500;
 const LANDSCAPE_HEADER_HEIGHT = 230;
 
-export type SelectedOptions = {
-  bitrate: Bitrate;
-  mediaSource: MediaSourceInfo | undefined;
-  audioIndex: number | undefined;
-  subtitleIndex: number;
-};
+// Where the play buttons and the version picker take it from.
+export type { SelectedOptions };
 
 interface ItemContentProps {
   item?: BaseItemDto | null;
@@ -80,14 +75,6 @@ const ItemContentMobile: React.FC<ItemContentProps> = ({
   const [api] = useAtom(apiAtom);
   const { t } = useTranslation();
   const isOffline = useOfflineMode();
-  const { getDownloadedItemById } = useDownload();
-  // A download pins the tracks it was pulled with, and only the record knows
-  // them: resolving against the server media source hands back an index for a
-  // stream the local file may not contain.
-  const downloadedTracks =
-    isOffline && item?.Id
-      ? getDownloadedItemById(item.Id)?.userData
-      : undefined;
   const { settings } = useSettings();
   const { orientation } = useOrientation();
   const navigation = useNavigation();
@@ -112,34 +99,21 @@ const ItemContentMobile: React.FC<ItemContentProps> = ({
   >(undefined);
 
   // On Jellyfin 12 each version keeps its own resume point and played state.
-  // A downloaded item keeps the page as it was: Play can open the download,
-  // whose position is the item's, not the selected version's.
-  const isDownloaded = !!item?.Id && !!getDownloadedItemById(item.Id);
-  const { versionItem, isPending: isVersionPending } = useVersionItemState(
+  const {
+    versionItem,
+    isPending: isVersionPending,
+    playItem: playButtonItem,
+  } = useVersionPlayItem(
     item,
     itemWithSources?.MediaSources,
-    isDownloaded ? undefined : selectedOptions?.mediaSource?.Id,
-  );
-  const playButtonItem = useMemo(
-    () =>
-      item && versionItem && versionItem !== item
-        ? {
-            ...item,
-            // A version's resume point is against its own runtime.
-            RunTimeTicks: getPlayingRunTimeTicks(item, versionItem),
-            UserData: versionItem.UserData,
-          }
-        : item,
-    [item, versionItem],
+    selectedOptions?.mediaSource?.Id,
   );
 
   // Use itemWithSources for play settings since it has MediaSources data
-  const {
-    defaultAudioIndex,
-    defaultBitrate,
-    defaultMediaSource,
-    defaultSubtitleIndex,
-  } = useDefaultPlaySettings(itemWithSources ?? item, settings);
+  const defaultOptions = useDefaultPlayOptions(
+    itemWithSources ?? item,
+    settings,
+  );
 
   const logoUrl = useMemo(
     () =>
@@ -159,20 +133,8 @@ const ItemContentMobile: React.FC<ItemContentProps> = ({
 
   // Needs to automatically change the selected to the default values for default indexes.
   useEffect(() => {
-    setSelectedOptions(() => ({
-      bitrate: defaultBitrate,
-      mediaSource: defaultMediaSource ?? undefined,
-      subtitleIndex:
-        downloadedTracks?.subtitleStreamIndex ?? defaultSubtitleIndex ?? -1,
-      audioIndex: downloadedTracks?.audioStreamIndex ?? defaultAudioIndex,
-    }));
-  }, [
-    defaultAudioIndex,
-    defaultBitrate,
-    defaultSubtitleIndex,
-    defaultMediaSource,
-    downloadedTracks,
-  ]);
+    setSelectedOptions(defaultOptions);
+  }, [defaultOptions]);
 
   useEffect(() => {
     if (!Platform.isTV && itemWithSources) {
@@ -321,11 +283,19 @@ const ItemContentMobile: React.FC<ItemContentProps> = ({
                     colors={itemColors}
                   />
                 )}
+                {/* Last: it opens a sheet of its own rather than playing
+                    anything. */}
+                <LibraryIssueButton item={item} style={{ marginLeft: 12 }} />
               </View>
             ) : (
               <Text className='mb-2 text-neutral-400'>
                 {t("player.unsupported_item_type")}
               </Text>
+            )}
+            {/* A Seerr card opens a movie the library holds here, not on
+                Seerr's page: a 4K request can still wait for it. */}
+            {item.Type === "Movie" && !isOffline && (
+              <LibraryPendingRequest item={item} className='mt-2 mb-2' />
             )}
           </View>
           {item.Type === "Episode" && (

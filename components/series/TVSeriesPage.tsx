@@ -25,10 +25,16 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ItemImage } from "@/components/common/ItemImage";
 import { Text } from "@/components/common/Text";
 import { getItemNavigation } from "@/components/common/TouchableItemRouter";
-import { SeerrRequestIcon } from "@/components/seerr/SeerrRequestIcon";
+import { TVLibraryIssueButton } from "@/components/seerr/tv/TVLibraryIssueButton";
+import {
+  TVSeerrMissingSeasons,
+  TVSeerrRequestSeasonsButton,
+} from "@/components/seerr/tv/TVSeerrMissingSeasons";
+import { TVSeerrPendingRequest } from "@/components/seerr/tv/TVSeerrPendingRequest";
 import { episodeRowState } from "@/components/series/episodeRowState";
 import { seasonIndexAtom } from "@/components/series/SeasonPicker";
 import { TVEpisodeList } from "@/components/series/TVEpisodeList";
+import { TVSeriesCast } from "@/components/series/TVSeriesCast";
 import { TVSeriesHeader } from "@/components/series/TVSeriesHeader";
 import { TVSimilarItems } from "@/components/TVSimilarItems";
 import { TVButton } from "@/components/tv/TVButton";
@@ -40,10 +46,10 @@ import {
 } from "@/constants/TVDetailLayout";
 import { useScaledTVTypography } from "@/constants/TVTypography";
 import useRouter from "@/hooks/useAppRouter";
-import { useSeerrSeriesRequest } from "@/hooks/useSeerrSeriesRequest";
 import { useShuffleQueue } from "@/hooks/useShuffleQueue";
 import { useTVItemActionModal } from "@/hooks/useTVItemActionModal";
 import { useTVOptionModal } from "@/hooks/useTVOptionModal";
+import { useTVSeerrMissingSeasons } from "@/hooks/useTVSeerrMissingSeasons";
 import { useTVSeriesSeasonModal } from "@/hooks/useTVSeriesSeasonModal";
 import { useTVThemeMusic } from "@/hooks/useTVThemeMusic";
 import { useDownload } from "@/providers/DownloadProvider";
@@ -59,7 +65,10 @@ import {
 import { scaleSize } from "@/utils/scaleSize";
 import { seasonHeading, seasonLabel } from "@/utils/seasonLabel";
 import { replacementSeason } from "@/utils/seasonSelection";
-import { getSeriesPlaybackTarget } from "@/utils/seriesPlaybackTarget";
+import {
+  getSeriesPlaybackTarget,
+  seriesPlayLabel,
+} from "@/utils/seriesPlaybackTarget";
 
 const HORIZONTAL_PADDING = scaleSize(80);
 const TOP_PADDING = scaleSize(140);
@@ -78,8 +87,12 @@ interface TVSeriesPageProps {
 
 export const TVSeriesPage: React.FC<TVSeriesPageProps> = ({
   item,
+  // The episodes as given too, undefined while they load or when they could
+  // not: Seerr's list waits for them rather than taking none for an empty
+  // library.
+  allEpisodes: knownEpisodes,
   allEpisodes = [],
-  isLoading: _isLoading,
+  isLoading,
   initialSeasonIndex,
 }) => {
   const typography = useScaledTVTypography();
@@ -96,7 +109,6 @@ export const TVSeriesPage: React.FC<TVSeriesPageProps> = ({
   const { showSeasonModal } = useTVSeriesSeasonModal();
   const { showItemActions } = useTVItemActionModal();
   const { startShuffle } = useShuffleQueue();
-  const requestMore = useSeerrSeriesRequest(item);
   const { showOptions } = useTVOptionModal();
   const seasonModalState = useAtomValue(tvSeriesSeasonModalAtom);
   const isSeasonModalVisible = seasonModalState !== null;
@@ -111,6 +123,14 @@ export const TVSeriesPage: React.FC<TVSeriesPageProps> = ({
   const [playButtonRef, setPlayButtonRef] = useState<ViewInstance | null>(null);
   const [firstEpisodeRef, setFirstEpisodeRef] = useState<ViewInstance | null>(
     null,
+  );
+
+  // Nothing to ask Seerr offline. Play takes the focus back from the request
+  // sheet when the request left nothing to ask for, and its button with it.
+  const seerr = useTVSeerrMissingSeasons(
+    isOffline ? undefined : item,
+    knownEpisodes,
+    playButtonRef,
   );
 
   // ScrollView ref for page scrolling
@@ -376,20 +396,11 @@ export const TVSeriesPage: React.FC<TVSeriesPageProps> = ({
     showSeasonModal,
   ]);
 
-  // Get play button text
-  const playButtonText = useMemo(() => {
-    if (!nextUnwatchedEpisode) return t("common.play");
-
-    const season = nextUnwatchedEpisode.ParentIndexNumber;
-    const episode = nextUnwatchedEpisode.IndexNumber;
-    const hasProgress =
-      (nextUnwatchedEpisode.UserData?.PlaybackPositionTicks ?? 0) > 0;
-
-    if (hasProgress) {
-      return `${t("home.continue")} S${season}:E${episode}`;
-    }
-    return `${t("common.play")} S${season}:E${episode}`;
-  }, [nextUnwatchedEpisode, t]);
+  // Covered by utils/seriesPlaybackTarget.test.ts.
+  const playButtonText = useMemo(
+    () => seriesPlayLabel(t, nextUnwatchedEpisode),
+    [nextUnwatchedEpisode, t],
+  );
 
   if (!item) return null;
 
@@ -460,7 +471,8 @@ export const TVSeriesPage: React.FC<TVSeriesPageProps> = ({
           <View style={{ flex: 1, justifyContent: "center" }}>
             <TVSeriesHeader item={item} />
 
-            {/* Action buttons */}
+            {/* Action buttons. Wrapped: with Seerr's request beside them, the
+                row can outgrow the column the poster leaves. */}
             <View
               style={{
                 flexDirection: "row",
@@ -547,30 +559,34 @@ export const TVSeriesPage: React.FC<TVSeriesPageProps> = ({
                 </TVButton>
               )}
 
-              {requestMore && (
-                <TVButton
-                  onPress={requestMore}
+              <TVFavoriteButton item={item} disabled={isSeasonModalVisible} />
+
+              {seerr.offersRequest && (
+                <TVSeerrRequestSeasonsButton
+                  onPress={seerr.requestSeasons}
                   disabled={isSeasonModalVisible}
-                  variant='primary'
-                >
-                  <SeerrRequestIcon size={scaleSize(28)} color='#000000' />
-                  <Text
-                    numberOfLines={1}
-                    style={{
-                      fontSize: typography.callout,
-                      fontWeight: "bold",
-                      color: "#000000",
-                      marginLeft: scaleSize(10),
-                      maxWidth: ACTION_LABEL_MAX_WIDTH,
-                    }}
-                  >
-                    {t("seerr.request_more")}
-                  </Text>
-                </TVButton>
+                  refSetter={seerr.setButtonRef}
+                />
               )}
 
-              <TVFavoriteButton item={item} disabled={isSeasonModalVisible} />
+              {/* Last: a sheet of its own, for the series as a whole.
+                  Nothing offline or without Seerr. */}
+              <TVLibraryIssueButton
+                item={item}
+                disabled={isSeasonModalVisible}
+              />
             </View>
+
+            <TVSeerrMissingSeasons
+              seasons={seerr.seasons}
+              offersRequest={seerr.offersRequest}
+            />
+            <TVSeerrPendingRequest
+              details={seerr.details}
+              disabled={isSeasonModalVisible}
+              fallbackFocus={playButtonRef}
+              style={{ marginTop: scaleSize(16) }}
+            />
           </View>
 
           {/* Right side - Poster */}
@@ -652,6 +668,19 @@ export const TVSeriesPage: React.FC<TVSeriesPageProps> = ({
             horizontalPadding={HORIZONTAL_PADDING}
           />
         </View>
+
+        {/* The cast, as movies and episodes have it. Mounted once the
+            series' episodes are in, so its request goes out after the
+            page's own. Offline it draws nothing. */}
+        {!isLoading && (
+          <TVSeriesCast
+            item={item}
+            onPersonPress={handlePersonPress}
+            disabled={isSeasonModalVisible}
+            horizontalPadding={HORIZONTAL_PADDING}
+            titleInset={SCALE_PADDING}
+          />
+        )}
 
         {/* Credits lines - creators, directors, writers */}
         <TVCastCrewText

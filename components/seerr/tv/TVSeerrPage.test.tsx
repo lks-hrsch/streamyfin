@@ -5,7 +5,6 @@ import { pendingIdleCallbacks } from "@/test-utils/idleCallback";
 import { QueryWrapper } from "@/test-utils/queryWrapper";
 import { stubReactNative } from "@/test-utils/reactNative";
 import { appRouter } from "@/test-utils/stubModules";
-import { tvIssueModalAtom } from "@/utils/atoms/tvIssueModal";
 import { tvSeasonSelectModalAtom } from "@/utils/atoms/tvSeasonSelectModal";
 import { MediaType, type TvDetails } from "@/utils/seerr/types";
 import { store } from "@/utils/store";
@@ -195,15 +194,6 @@ describe("TVSeerrPage action row focus restoration", () => {
         store.set(tvSeasonSelectModalAtom, null);
       },
     ],
-    [
-      "issue",
-      (store: ReturnType<typeof createStore>) => {
-        store.set(tvIssueModalAtom, { title: "South Park", mediaId: 44 });
-      },
-      (store: ReturnType<typeof createStore>) => {
-        store.set(tvIssueModalAtom, null);
-      },
-    ],
   ])(
     "android TV: closing the %s modal remounts the row once the idle callback fires",
     async (_name, openModal, closeModal) => {
@@ -211,7 +201,7 @@ describe("TVSeerrPage action row focus restoration", () => {
       const store = createStore();
       await renderPage(store);
       await flush();
-      expect(screen.getByText("common.play")).toBeTruthy();
+      expect(screen.getByText("seerr.request_more")).toBeTruthy();
       const mountsAfterLoad = mockButtonMounts;
 
       await act(async () => {
@@ -240,7 +230,7 @@ describe("TVSeerrPage action row focus restoration", () => {
     const store = createStore();
     await renderPage(store);
     await flush();
-    expect(screen.getByText("common.play")).toBeTruthy();
+    expect(screen.getByText("seerr.request_more")).toBeTruthy();
     const mountsAfterLoad = mockButtonMounts;
 
     await openAndCloseSeasonModal(store);
@@ -290,20 +280,6 @@ describe("TVSeerrPage action row focus restoration", () => {
 });
 
 describe("TVSeerrPage routing", () => {
-  test("plays within the tab group the page was opened from", async () => {
-    stubReactNative({ OS: "android", isTV: true });
-    const store = createStore();
-    await renderPage(store);
-    await flush();
-
-    await fireEvent.press(screen.getByText("common.play"));
-
-    expect(appRouter.push).toHaveBeenCalledWith({
-      pathname: "/(auth)/(tabs)/(tv-favorites)/series/[id]",
-      params: { id: "jf-1" },
-    });
-  });
-
   test("opens a person within the tab group the page was opened from", async () => {
     stubReactNative({ OS: "android", isTV: true });
     const store = createStore();

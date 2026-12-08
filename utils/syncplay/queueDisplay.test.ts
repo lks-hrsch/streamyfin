@@ -1,5 +1,5 @@
 import { makeApi } from "@/test-utils/jellyfinApi";
-import { syncPlayQueuePosterUrl } from "./queueDisplay";
+import { syncPlayQueuePosterUrl, syncPlayQueueSubtitle } from "./queueDisplay";
 
 const api = makeApi();
 
@@ -27,4 +27,25 @@ describe("syncPlayQueuePosterUrl", () => {
     expect(url).toContain("/Items/movie-1/Images/Primary?");
     expect(url).toContain("tag=poster-tag");
   });
+});
+
+test("a queued episode names its series, season and number", () => {
+  expect(
+    syncPlayQueueSubtitle({
+      Type: "Episode",
+      SeriesName: "Doctor Who",
+      ParentIndexNumber: 2,
+      IndexNumber: 3,
+    }),
+  ).toBe("Doctor Who · S2:E3");
+});
+
+test("a queued episode without numbers names its series alone", () => {
+  expect(
+    syncPlayQueueSubtitle({
+      Type: "Episode",
+      SeriesName: "Doctor Who",
+      ParentIndexNumber: 2,
+    }),
+  ).toBe("Doctor Who");
 });

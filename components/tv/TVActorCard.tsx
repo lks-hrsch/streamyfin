@@ -15,10 +15,12 @@ export interface TVActorCardProps {
   person: Pick<BaseItemPerson, "Id" | "Name" | "Role" | "PrimaryImageTag">;
   onPress: () => void;
   hasTVPreferredFocus?: boolean;
+  /** Keeps the remote off the card, as while a modal covers the page. */
+  disabled?: boolean;
 }
 
 export const TVActorCard = React.forwardRef<ViewInstance, TVActorCardProps>(
-  ({ person, onPress, hasTVPreferredFocus }, ref) => {
+  ({ person, onPress, hasTVPreferredFocus, disabled }, ref) => {
     const typography = useScaledTVTypography();
     const { focused, handleFocus, handleBlur, animatedStyle } =
       useTVFocusAnimation();
@@ -36,7 +38,9 @@ export const TVActorCard = React.forwardRef<ViewInstance, TVActorCardProps>(
         onPress={onPress}
         onFocus={handleFocus}
         onBlur={handleBlur}
-        hasTVPreferredFocus={hasTVPreferredFocus}
+        hasTVPreferredFocus={hasTVPreferredFocus && !disabled}
+        disabled={disabled}
+        focusable={!disabled}
       >
         <Animated.View
           style={[

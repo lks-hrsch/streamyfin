@@ -154,14 +154,10 @@ const SORTS = ["Name", "Date Added"];
 const ORDERS = ["Ascending", "Descending"];
 
 /**
- * The route over TVSearchPage: the search text, the Library/Discover tab and
- * the sort the user refines, with the results a typed query returns.
+ * The route over TVSearchPage: the search text and the sort the user refines, with the results a typed query returns.
  */
 const Harness = () => {
   const [search, setSearch] = useState("");
-  const [searchType, setSearchType] = useState<"Library" | "Discover">(
-    "Library",
-  );
   const [sortIndex, setSortIndex] = useState(0);
   const [orderIndex, setOrderIndex] = useState(0);
 
@@ -197,9 +193,6 @@ const Harness = () => {
       noResults={typed && section("Movie").length === 0}
       onItemPress={() => {}}
       onItemLongPress={() => {}}
-      searchType={searchType}
-      setSearchType={setSearchType}
-      showDiscover
       sortButtons={{
         sortValue: SORTS[sortIndex],
         onSortPress: () => setSortIndex((index) => (index + 1) % SORTS.length),
@@ -207,9 +200,8 @@ const Harness = () => {
         onOrderPress: () =>
           setOrderIndex((index) => (index + 1) % ORDERS.length),
       }}
-      seerrMovies={movieResults(6)}
-      seerrTv={tvResults(6)}
-      seerrPersons={[]}
+      seerrNotInLibrary={typed ? [...movieResults(3), ...tvResults(3)] : []}
+      onSeerrResultPress={() => {}}
       discoverSliders={sliders}
     />
   );
@@ -224,17 +216,19 @@ const flushQueries = async () => {
 };
 
 describe("TVSearchPage Performance", () => {
-  test("multi-section results, tab switching, and query/sort refinement", async () => {
+  test("Discover rows, multi-section results, and query/sort refinement", async () => {
     const { Wrapper } = createPerfWrapper();
 
     await measureRenders(<Harness />, {
       wrapper: Wrapper,
       beforeEach: resetPerfRunState,
       scenario: async () => {
-        await screen.findByText("Movies");
-        await screen.findByText("Movie 0");
+        // Nothing typed: the page shows Seerr's Discover rows.
+        await screen.findAllByText("Found Movie 0");
+        await flushQueries();
 
-        // Refine the query: every keystroke redraws the sections.
+        // Refine the query: every keystroke redraws the sections, Seerr's
+        // titles the library lacks after them.
         const field = screen.getByPlaceholderText("Search...");
         await act(async () => {
           await fireEvent.changeText(field, "Movie");
@@ -254,16 +248,12 @@ describe("TVSearchPage Performance", () => {
         });
         await screen.findByText("Descending");
 
-        // The Discover tab mounts the Seerr rows; Library brings them down.
+        // Clearing the query brings the Discover rows back.
         await act(async () => {
-          await fireEvent.press(screen.getByText("Discover"));
+          await fireEvent.changeText(field, "");
         });
-        await screen.findByText("Found Movie 0");
+        await screen.findAllByText("Found Series 0");
         await flushQueries();
-        await act(async () => {
-          await fireEvent.press(screen.getByText("Library"));
-        });
-        await screen.findByText("Movie 1");
       },
     });
   });

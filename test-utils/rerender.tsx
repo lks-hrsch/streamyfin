@@ -18,6 +18,20 @@ export interface MeasureParentRerendersOptions {
   afterEach?: MeasureRendersOptions["afterEach"];
 }
 
+const Parent = ({ render }: { render: () => ReactElement }) => {
+  const [, setTick] = useState(0);
+  return (
+    <View>
+      <Button
+        testID='re-render-button'
+        title='Re-render'
+        onPress={() => setTick((tick) => tick + 1)}
+      />
+      {render()}
+    </View>
+  );
+};
+
 /**
  * Measures what `render()` costs when its parent re-renders. `render` is called
  * on every parent render, so the props it builds are as fresh as a screen's
@@ -29,21 +43,7 @@ export const measureParentRerenders = (
 ) => {
   const repeats = options?.repeats ?? DEFAULT_PARENT_RERENDER_REPEATS;
 
-  const Parent = () => {
-    const [, setTick] = useState(0);
-    return (
-      <View>
-        <Button
-          testID='re-render-button'
-          title='Re-render'
-          onPress={() => setTick((tick) => tick + 1)}
-        />
-        {render()}
-      </View>
-    );
-  };
-
-  return measureRenders(<Parent />, {
+  return measureRenders(<Parent render={render} />, {
     wrapper: options?.wrapper,
     beforeEach: options?.beforeEach,
     afterEach: options?.afterEach,

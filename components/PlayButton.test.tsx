@@ -65,10 +65,13 @@ jest.mock("@expo/react-native-action-sheet", () => ({
 }));
 jest.mock("react-native-reanimated", () => {
   const { View, Text } = jest.requireActual("react-native");
+  const { reanimatedModule } = jest.requireActual("@/test-utils/reanimated");
   return {
-    ...jest.requireActual("@/test-utils/reanimated").reanimatedModule,
+    ...reanimatedModule,
     __esModule: true,
-    default: { View, Text },
+    // Gesture Handler, which Button loads for the Mac, wraps its views with
+    // createAnimatedComponent.
+    default: { ...reanimatedModule.default, View, Text },
     Easing: { out: () => undefined, quad: undefined },
     interpolate: (value: number) => value,
     interpolateColor: (_value: number, _input: number[], output: string[]) =>
