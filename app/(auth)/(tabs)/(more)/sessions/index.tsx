@@ -12,6 +12,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Platform, TouchableOpacity, View } from "react-native";
 import { Badge } from "@/components/Badge";
+import { cardSubtitle } from "@/components/cards/CardData";
 import { Text } from "@/components/common/Text";
 import { Loader } from "@/components/Loader";
 import Poster from "@/components/posters/Poster";
@@ -20,7 +21,7 @@ import { useInterval } from "@/hooks/useInterval";
 import { useSessions, type useSessionsProps } from "@/hooks/useSessions";
 import { apiAtom } from "@/providers/JellyfinProvider";
 import { formatBitrate } from "@/utils/bitrate";
-import { getPrimaryImageUrl } from "@/utils/jellyfin/image/getPrimaryImageUrl";
+import { getItemImageUrl } from "@/utils/jellyfin/image/getItemImageUrl";
 import { formatTimeString } from "@/utils/time";
 
 export default function SessionsPage() {
@@ -61,6 +62,9 @@ export default function SessionsPage() {
 interface SessionCardProps {
   session: SessionInfoDto;
 }
+
+/** Width of the poster on a session card (`w-20`), in points. */
+const SESSION_POSTER_WIDTH = 80;
 
 const SessionCard = ({ session }: SessionCardProps) => {
   const api = useAtomValue(apiAtom);
@@ -175,7 +179,9 @@ const SessionCard = ({ session }: SessionCardProps) => {
         <View className='w-20 pr-4'>
           <Poster
             id={session.NowPlayingItem?.Id}
-            url={getPrimaryImageUrl({ api, item: session.NowPlayingItem })}
+            url={getItemImageUrl(api, session.NowPlayingItem, "poster", {
+              width: SESSION_POSTER_WIDTH,
+            })}
           />
         </View>
         <View className='w-full flex-1'>
@@ -186,10 +192,11 @@ const SessionCard = ({ session }: SessionCardProps) => {
                   <Text className='font-bold'>
                     {session.NowPlayingItem?.Name}
                   </Text>
+                  {/* "S1:E3 - Series", as a card names it; the series
+                      alone for an episode without numbers, which read
+                      "Sundefined:Eundefined" (CardData.test.ts). */}
                   <Text numberOfLines={1} className='text-xs opacity-50'>
-                    {`S${session.NowPlayingItem.ParentIndexNumber?.toString()}:E${session.NowPlayingItem.IndexNumber?.toString()}`}
-                    {" - "}
-                    {session.NowPlayingItem.SeriesName}
+                    {cardSubtitle(session.NowPlayingItem)}
                   </Text>
                 </>
               ) : (

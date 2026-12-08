@@ -1,5 +1,6 @@
-import { render, screen } from "@testing-library/react-native";
+import { act, render, screen } from "@testing-library/react-native";
 import { StyleSheet, View } from "react-native";
+import { DOWNLOAD_STALL_AFTER_MS } from "@/constants/Downloads";
 import { POSTER_ASPECT_RATIO } from "@/constants/Values";
 import type { JobStatus } from "@/providers/Downloads/types";
 import { clearMmkv } from "@/test-utils/mmkv";
@@ -12,17 +13,32 @@ jest.mock(
   () => jest.requireActual("@/test-utils/appProviders").downloadModule,
 );
 
-// The test loads the card itself, so the card's whole import tree is evaluated
-// inside it: seconds on a cold transform cache, past Jest's 5 s default.
+// The card is loaded by the tests, never by a top level import (see the first
+// one), so its whole import tree is evaluated inside whichever loads it first: seconds
+// on a cold transform cache, past Jest's 5 s default.
 const COLD_LOAD_TIMEOUT_MS = 30_000;
 
-const job = {
+const thumbnailJob = {
   id: "ep1",
   itemId: "ep1",
   item: { Id: "ep1", Name: "Pilot", Type: "Episode" },
   status: "downloading",
   progress: 10,
 } as JobStatus;
+
+const job = (overrides: Partial<JobStatus> = {}) =>
+  ({
+    id: "item",
+    status: "downloading",
+    progress: 86,
+    bytesDownloaded: 355 * 1024 * 1024,
+    estimatedTotalSizeBytes: 411 * 1024 * 1024,
+    speed: 4 * 1024 * 1024,
+    lastProgressUpdateTime: new Date(),
+    item: { Id: "item", Name: "Episode 5", Type: "Episode" },
+    maxBitrate: { key: "Max", value: undefined },
+    ...overrides,
+  }) as JobStatus;
 
 afterEach(clearMmkv);
 
@@ -52,7 +68,9 @@ describe("DownloadCard", () => {
       const { DownloadCard } =
         require("./DownloadCard") as typeof import("./DownloadCard");
 
-      await render(<DownloadCard process={job} />, { wrapper: QueryWrapper });
+      await render(<DownloadCard process={thumbnailJob} />, {
+        wrapper: QueryWrapper,
+      });
 
       const box = StyleSheet.flatten(
         screen.getByTestId("download-thumbnail").props.style,
@@ -62,4 +80,50 @@ describe("DownloadCard", () => {
     },
     COLD_LOAD_TIMEOUT_MS,
   );
+});
+
+describe("DownloadCard speed and stall", () => {
+  let DownloadCard: typeof import("./DownloadCard").DownloadCard;
+
+  beforeAll(() => {
+    ({ DownloadCard } =
+      require("./DownloadCard") as typeof import("./DownloadCard"));
+  }, COLD_LOAD_TIMEOUT_MS);
+
+  beforeEach(() => {
+    jest.useFakeTimers();
+  });
+
+  afterEach(() => {
+    jest.clearAllTimers();
+    jest.useRealTimers();
+  });
+
+  it("shows the speed while progress arrives", async () => {
+    await render(<DownloadCard process={job()} />, { wrapper: QueryWrapper });
+
+    expect(screen.getByText("4.00 MB/s")).toBeTruthy();
+    expect(screen.queryByText("home.downloads.stalled")).toBeNull();
+  });
+
+  it("swaps the frozen speed for a stalled label once progress stops", async () => {
+    await render(<DownloadCard process={job()} />, { wrapper: QueryWrapper });
+
+    await act(async () => {
+      jest.advanceTimersByTime(DOWNLOAD_STALL_AFTER_MS);
+    });
+
+    expect(screen.getByText("home.downloads.stalled")).toBeTruthy();
+    expect(screen.queryByText("4.00 MB/s")).toBeNull();
+  });
+
+  // A bare 0 from `speed && ...` is text outside <Text>, which React Native refuses to render.
+  it("renders a speed of zero without a stray value", async () => {
+    await render(<DownloadCard process={job({ speed: 0 })} />, {
+      wrapper: QueryWrapper,
+    });
+
+    expect(screen.queryByText("0.00 MB/s")).toBeNull();
+    expect(screen.getByText("86%")).toBeTruthy();
+  });
 });

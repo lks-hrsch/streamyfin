@@ -8,6 +8,14 @@ jest.mock(
   "react-native-reanimated",
   () => jest.requireActual("@/test-utils/reanimated").reanimatedModule,
 );
+// The card renders nothing outside a tab group that mounts the Seerr routes.
+jest.mock("expo-router", () => ({
+  useSegments: () => ["(auth)", "(tabs)", "(home)"],
+}));
+jest.mock(
+  "@/hooks/useAppRouter",
+  () => jest.requireActual("@/test-utils/stubModules").appRouterModule,
+);
 // The Seerr client and the signed-in user are network and storage behind it.
 jest.mock("@/hooks/useSeerr", () => {
   const seerr = {

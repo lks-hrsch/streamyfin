@@ -12,7 +12,7 @@ import {
   SEERR_OWNED_TITLES_LIMIT,
 } from "@/constants/SeerrLibrarySearch";
 import { seerrTitleOf } from "./jellyfinBridge";
-import { libraryItemOf } from "./libraryLinks";
+import { isInLibrary, libraryItemOf } from "./libraryLinks";
 import { isMovieOrTvResult, mediaTypeOf, titleOf } from "./media";
 import {
   MediaStatus,
@@ -60,11 +60,6 @@ export const searchOwnedTitles = async ({
   return data.Items ?? [];
 };
 
-const IN_LIBRARY = new Set<MediaStatus | undefined>([
-  MediaStatus.AVAILABLE,
-  MediaStatus.PARTIALLY_AVAILABLE,
-]);
-
 const titleKey = (mediaType: MediaType | undefined, tmdbId: number) =>
   `${mediaType}:${tmdbId}`;
 
@@ -103,8 +98,8 @@ export const notInLibrary = (
     .filter(
       (result) =>
         result.mediaInfo?.status !== MediaStatus.BLOCKLISTED &&
-        !IN_LIBRARY.has(result.mediaInfo?.status) &&
-        !IN_LIBRARY.has(result.mediaInfo?.status4k) &&
+        !isInLibrary(result.mediaInfo?.status) &&
+        !isInLibrary(result.mediaInfo?.status4k) &&
         !owned.has(titleKey(mediaTypeOf(result), result.id)),
     );
 

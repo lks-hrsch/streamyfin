@@ -12,6 +12,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen } from "@testing-library/react-native";
 import { createStore, Provider as JotaiProvider } from "jotai";
 import type { ReactNode } from "react";
+import { GlobalModalProvider } from "@/providers/GlobalModalProvider";
 import { makeApi } from "@/test-utils/jellyfinApi";
 
 let mockApi: ReturnType<typeof makeApi> | null = null;
@@ -39,11 +40,14 @@ jest.mock("@/providers/JellyfinProvider", () => {
   };
 });
 jest.mock("@/providers/DownloadProvider", () => ({
-  useDownload: () => ({ getDownloadedItems: () => [], downloadedItems: [] }),
+  useDownload: () => ({
+    getDownloadedItems: () => [],
+    getDownloadedItemById: () => undefined,
+    downloadedItems: [],
+  }),
 }));
 jest.mock("@/hooks/useShuffleQueue", () => ({
   useShuffleQueue: () => ({ startShuffle: () => {} }),
-  playableQueueItems: () => [],
 }));
 jest.mock("@/hooks/useLeaveWhenGone", () => ({ useLeaveWhenGone: () => {} }));
 jest.mock("react-i18next", () => ({
@@ -62,6 +66,18 @@ jest.mock("@/components/series/SeriesHeader", () => ({
   },
 }));
 jest.mock("@/components/series/NextUp", () => ({ NextUp: () => null }));
+// The Play row renders for real (its own spec: SeriesPlayRow.test.tsx). Its
+// button would hand the player over, reads an image's colours natively, and
+// asks the group playback session, which sits on the native player.
+jest.mock("@/hooks/usePlayMedia", () => ({ usePlayMedia: () => jest.fn() }));
+jest.mock(
+  "react-native-reanimated",
+  () => jest.requireActual("@/test-utils/reanimated").reanimatedModule,
+);
+jest.mock("react-native-image-colors", () => ({ getColors: jest.fn() }));
+jest.mock("@/providers/SyncPlayProvider", () => ({
+  useSyncPlay: () => ({ enabled: false }),
+}));
 // The page's missing seasons from Seerr (#20) load Seerr's client and request
 // sheet, whose imports reach the bottom sheet's native worklets. Without a
 // Seerr the row draws nothing, which is all this spec needs of it.
@@ -158,7 +174,7 @@ const SERIES: BaseItemDto = {
   People: SERIES_PEOPLE,
 };
 
-const serverRunning = (version: string) => {
+const serverRunning = (version: string, episodes: BaseItemDto[] = []) => {
   const api = makeApi();
   api.mock.onGet(`${SERVER}/System/Info/Public`).reply(200, {
     Version: version,
@@ -167,7 +183,7 @@ const serverRunning = (version: string) => {
   api.mock.onGet(/\/Items\/series-1(\?|$)/).reply(200, SERIES);
   api.mock
     .onGet(/\/Shows\/series-1\/Episodes(\?|$)/)
-    .reply(200, { Items: [], TotalRecordCount: 0 });
+    .reply(200, { Items: episodes, TotalRecordCount: episodes.length });
   api.mock.onGet(/\/Persons(\?|$)/).reply(200, {
     Items: EPISODE_ACTORS,
     TotalRecordCount: EPISODE_ACTORS.length,
@@ -186,7 +202,9 @@ const renderPage = () => {
   return render(
     <QueryClientProvider client={client}>
       <JotaiProvider store={createStore()}>
-        <SeriesPage />
+        <GlobalModalProvider>
+          <SeriesPage />
+        </GlobalModalProvider>
       </JotaiProvider>
     </QueryClientProvider>,
   );
@@ -234,5 +252,40 @@ describe("series page cast", () => {
       pathname: "/persons/[personId]",
       params: { personId: "peters" },
     });
+  });
+});
+
+describe("series page Play", () => {
+  beforeEach(() => {
+    mockApi = null;
+    mockUser = { Id: "user-1" };
+  });
+
+  // The phone's series page had no Play: the next episode was a card in Next
+  // up, and its own page another press away.
+  // The server's list is not in playback order: the page sorts it, and Play
+  // names the first episode of the series.
+  test("offers Play for the first episode, in playback order", async () => {
+    serverRunning("12.2.0", [
+      {
+        Id: "s1e2",
+        Type: "Episode",
+        Name: "The Kingsroad",
+        ParentIndexNumber: 1,
+        IndexNumber: 2,
+      },
+      {
+        Id: "s1e1",
+        Type: "Episode",
+        Name: "Winter Is Coming",
+        ParentIndexNumber: 1,
+        IndexNumber: 1,
+      },
+    ]);
+
+    await renderPage();
+
+    expect(await screen.findByText("S1:E1 - Winter Is Coming")).toBeTruthy();
+    expect(screen.getByLabelText("accessibility.play_button")).toBeTruthy();
   });
 });
