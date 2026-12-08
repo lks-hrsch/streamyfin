@@ -26,6 +26,7 @@ import {
   isGlassEffectAvailable,
 } from "@/modules/glass-poster";
 import { apiAtom } from "@/providers/JellyfinProvider";
+import { episodeCode } from "@/utils/episodeLabel";
 import { getPrimaryImageUrl } from "@/utils/jellyfin/image/getPrimaryImageUrl";
 import { isLiveBroadcast } from "@/utils/jellyfin/media/isLiveBroadcast";
 import { scaleSize } from "@/utils/scaleSize";
@@ -279,10 +280,7 @@ const TVPosterCardComponent: React.FC<TVPosterCardProps> = ({
 
     // Episode: S#:E# • duration
     if (item.Type === "Episode") {
-      const season = item.ParentIndexNumber;
-      const ep = item.IndexNumber;
-      const episodeLabel =
-        season !== undefined && ep !== undefined ? `S${season}:E${ep}` : null;
+      const episodeLabel = episodeCode(item);
       const duration = item.RunTimeTicks
         ? runtimeTicksToMinutes(item.RunTimeTicks)
         : null;

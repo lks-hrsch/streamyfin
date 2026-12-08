@@ -61,7 +61,10 @@ import {
 } from "@/constants/TVDetailLayout";
 import { useScaledTVTypography } from "@/constants/TVTypography";
 import useRouter from "@/hooks/useAppRouter";
-import useDefaultPlaySettings from "@/hooks/useDefaultPlaySettings";
+import {
+  type SelectedOptions,
+  useDefaultPlayOptions,
+} from "@/hooks/useDefaultPlaySettings";
 import { useImageColorsReturn } from "@/hooks/useImageColorsReturn";
 import { useItemCollections } from "@/hooks/useItemCollections";
 import { usePlayMedia } from "@/hooks/usePlayMedia";
@@ -70,7 +73,6 @@ import { useTVOptionModal } from "@/hooks/useTVOptionModal";
 import { useTVSubtitleModal } from "@/hooks/useTVSubtitleModal";
 import { useTVThemeMusic } from "@/hooks/useTVThemeMusic";
 import { useVersionItemState } from "@/hooks/useVersionItem";
-import { useDownload } from "@/providers/DownloadProvider";
 import { apiAtom, userAtom } from "@/providers/JellyfinProvider";
 import { useOfflineMode } from "@/providers/OfflineModeProvider";
 import { useSyncPlay } from "@/providers/SyncPlayProvider";
@@ -97,12 +99,8 @@ import { formatDuration, runtimeTicksToMinutes } from "@/utils/time";
 // one on every render.
 const EMPTY_COLLECTIONS: BaseItemDto[] = [];
 
-export type SelectedOptions = {
-  bitrate: Bitrate;
-  mediaSource: MediaSourceInfo | undefined;
-  audioIndex: number | undefined;
-  subtitleIndex: number;
-};
+// Where the TV's play button takes it from, as from the phone's page.
+export type { SelectedOptions };
 
 interface ItemContentTVProps {
   item?: BaseItemDto | null;
@@ -119,14 +117,6 @@ export const ItemContentTV: React.FC<ItemContentTVProps> = React.memo(
     const [user] = useAtom(userAtom);
     const isOffline = useOfflineMode();
     const { enabled: inSyncPlayGroup } = useSyncPlay();
-    const { getDownloadedItemById } = useDownload();
-    // A download pins the tracks it was pulled with, and only the record knows
-    // them: resolving against the server media source hands back an index for a
-    // stream the local file may not contain.
-    const downloadedTracks =
-      isOffline && item?.Id
-        ? getDownloadedItemById(item.Id)?.userData
-        : undefined;
     const { settings } = useSettings();
     const insets = useSafeAreaInsets();
     const router = useRouter();
@@ -194,12 +184,10 @@ export const ItemContentTV: React.FC<ItemContentTVProps> = React.memo(
       ? getPlayingRunTimeTicks(item, versionItem)
       : undefined;
 
-    const {
-      defaultAudioIndex,
-      defaultBitrate,
-      defaultMediaSource,
-      defaultSubtitleIndex,
-    } = useDefaultPlaySettings(itemWithSources ?? item, settings);
+    const defaultOptions = useDefaultPlayOptions(
+      itemWithSources ?? item,
+      settings,
+    );
 
     const logoUrl = useMemo(
       () => (item ? getLogoImageUrlById({ api, item }) : null),
@@ -208,20 +196,8 @@ export const ItemContentTV: React.FC<ItemContentTVProps> = React.memo(
 
     // Set default play options
     useEffect(() => {
-      setSelectedOptions(() => ({
-        bitrate: defaultBitrate,
-        mediaSource: defaultMediaSource ?? undefined,
-        subtitleIndex:
-          downloadedTracks?.subtitleStreamIndex ?? defaultSubtitleIndex ?? -1,
-        audioIndex: downloadedTracks?.audioStreamIndex ?? defaultAudioIndex,
-      }));
-    }, [
-      defaultAudioIndex,
-      defaultBitrate,
-      defaultSubtitleIndex,
-      defaultMediaSource,
-      downloadedTracks,
-    ]);
+      setSelectedOptions(defaultOptions);
+    }, [defaultOptions]);
 
     const playMedia = usePlayMedia();
 

@@ -249,6 +249,27 @@ describe("buildItemCards parent-first labels", () => {
       subtitle: "S2:E4 - Example Show",
     });
   });
+
+  // The standard label read "Sundefined:Eundefined - Example Show" for an
+  // episode the library had not numbered.
+  test("leaves the code out of the standard label without index numbers", () => {
+    const [card] = buildItemCards(
+      [
+        {
+          Id: "episode-2",
+          Type: "Episode",
+          Name: "Unknown Episode",
+          SeriesName: "Example Show",
+        },
+      ],
+      { api, kind: "wide", showParentTitle: false },
+    );
+
+    expect(card).toMatchObject({
+      title: "Unknown Episode",
+      subtitle: "Example Show",
+    });
+  });
 });
 
 // Jellyfin 12 sets IsLive from XMLTV (jellyfin/jellyfin#8890), so the flag is
