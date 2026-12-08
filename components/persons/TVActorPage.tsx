@@ -34,12 +34,12 @@ import { useScaledTVPosterSizes } from "@/constants/TVPosterSizes";
 import { useScaledTVSizes } from "@/constants/TVSizes";
 import { useScaledTVTypography } from "@/constants/TVTypography";
 import useRouter from "@/hooks/useAppRouter";
+import { useOpenSeerrTitle } from "@/hooks/useOpenSeerrTitle";
 import { usePersonProfile } from "@/hooks/usePersonProfile";
 import { useTVItemActionModal } from "@/hooks/useTVItemActionModal";
 import { apiAtom, userAtom } from "@/providers/JellyfinProvider";
-import { getBackdropUrl } from "@/utils/jellyfin/image/getBackdropUrl";
+import { getItemImageUrl } from "@/utils/jellyfin/image/getItemImageUrl";
 import { getUserItemData } from "@/utils/jellyfin/user-library/getUserItemData";
-import { libraryItemOf } from "@/utils/seerr/libraryLinks";
 import type {
   FilmographyEntry,
   PersonCredit,
@@ -57,8 +57,9 @@ interface TVActorPageProps {
 export const TVActorPage: React.FC<TVActorPageProps> = ({ personId }) => {
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
-  const { width: windowWidth } = useWindowDimensions();
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const router = useRouter();
+  const openTitle = useOpenSeerrTitle();
   const { showItemActions } = useTVItemActionModal();
   const segments = useSegments();
   const from = (segments as string[])[2] || "(home)";
@@ -107,13 +108,12 @@ export const TVActorPage: React.FC<TVActorPageProps> = ({ personId }) => {
     // Jellyfin backdrop.
     const itemForBackdrop = focusedItem ?? firstLibraryItem;
     if (!itemForBackdrop) return null;
-    return getBackdropUrl({
-      api,
-      item: itemForBackdrop,
-      quality: 90,
-      width: 1920,
+    // The backdrop fills the window.
+    return getItemImageUrl(api, itemForBackdrop, "backdrop", {
+      width: windowWidth,
+      height: windowHeight,
     });
-  }, [api, focusedItem, firstLibraryItem]);
+  }, [api, focusedItem, firstLibraryItem, windowWidth, windowHeight]);
 
   // Crossfade animation for backdrop transitions
   // Use two alternating layers for smooth crossfade
@@ -124,9 +124,33 @@ export const TVActorPage: React.FC<TVActorPageProps> = ({ personId }) => {
   const layer1Opacity = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
-    if (!backdropUrl) return;
-
     let isCancelled = false;
+
+    // A film with no image takes the previous film's backdrop away with it,
+    // as jellyfin-web clears its backdrop.
+    if (!backdropUrl) {
+      Animated.parallel([
+        Animated.timing(layer0Opacity, {
+          toValue: 0,
+          duration: 500,
+          easing: Easing.inOut(Easing.quad),
+          useNativeDriver: true,
+        }),
+        Animated.timing(layer1Opacity, {
+          toValue: 0,
+          duration: 500,
+          easing: Easing.inOut(Easing.quad),
+          useNativeDriver: true,
+        }),
+      ]).start(() => {
+        if (isCancelled) return;
+        setLayer0Url(null);
+        setLayer1Url(null);
+      });
+      return () => {
+        isCancelled = true;
+      };
+    }
 
     const performCrossfade = async () => {
       // Disk-only prefetch to avoid pinning large backdrops in memory cache.
@@ -187,10 +211,14 @@ export const TVActorPage: React.FC<TVActorPageProps> = ({ personId }) => {
   }, [backdropUrl, api?.basePath]);
 
   // Get actor image URL
-  const actorImageUrl = useMemo(() => {
-    if (!item?.Id || !api?.basePath) return null;
-    return `${api.basePath}/Items/${item.Id}/Images/Primary?fillWidth=${ACTOR_IMAGE_SIZE * 2}&fillHeight=${ACTOR_IMAGE_SIZE * 2}&quality=90`;
-  }, [api?.basePath, item?.Id]);
+  const actorImageUrl = useMemo(
+    () =>
+      getItemImageUrl(api, item, "primary", {
+        width: ACTOR_IMAGE_SIZE,
+        height: ACTOR_IMAGE_SIZE,
+      }),
+    [api, item],
+  );
 
   // Handle filmography item press
   const handleItemPress = useCallback(
@@ -203,23 +231,17 @@ export const TVActorPage: React.FC<TVActorPageProps> = ({ personId }) => {
 
   // A Seerr title opens its Seerr page, where it can be requested, unless
   // Seerr has found it in the library: then its library page, as a library
-  // card does.
+  // card does (useOpenSeerrTitle).
   const handleSeerrPress = useCallback(
-    (credit: PersonCredit) => {
-      const inLibrary = libraryItemOf(credit);
-      if (inLibrary) {
-        handleItemPress(inLibrary);
-        return;
-      }
-      router.push({
+    (credit: PersonCredit) =>
+      openTitle(credit, {
         pathname: "/(auth)/(tabs)/(search)/seerr/page",
         params: {
           id: String(credit.id),
           mediaType: credit.mediaType,
         },
-      });
-    },
-    [handleItemPress, router],
+      }),
+    [openTitle],
   );
 
   // Every card is the same width, library or Seerr.

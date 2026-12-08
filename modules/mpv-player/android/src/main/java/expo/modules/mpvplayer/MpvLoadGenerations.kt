@@ -17,8 +17,8 @@ package expo.modules.mpvplayer
  * cannot open fails the load once: by the idle mpv falls into when it has
  * given up on every entry, or by the timer that covers a server answering too
  * slowly for mpv to report anything. Mirror of MPVLoadOutcome in the iOS
- * renderer, which gets the failure from end-file instead: this binding drops
- * the end reason, END_FILE is also a legitimate redirect and comes once per
+ * renderer, which gets the failure from end-file instead: MpvEventForwarder
+ * drops the end reason, END_FILE is also a legitimate redirect and comes once per
  * segment after a failed HLS open.
  */
 internal class MpvLoadGenerations {

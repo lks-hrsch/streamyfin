@@ -25,10 +25,12 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ItemImage } from "@/components/common/ItemImage";
 import { Text } from "@/components/common/Text";
 import { getItemNavigation } from "@/components/common/TouchableItemRouter";
+import { TVLibraryIssueButton } from "@/components/seerr/tv/TVLibraryIssueButton";
 import {
   TVSeerrMissingSeasons,
   TVSeerrRequestSeasonsButton,
 } from "@/components/seerr/tv/TVSeerrMissingSeasons";
+import { TVSeerrPendingRequest } from "@/components/seerr/tv/TVSeerrPendingRequest";
 import { episodeRowState } from "@/components/series/episodeRowState";
 import { seasonIndexAtom } from "@/components/series/SeasonPicker";
 import { TVEpisodeList } from "@/components/series/TVEpisodeList";
@@ -63,11 +65,17 @@ import {
 import { scaleSize } from "@/utils/scaleSize";
 import { seasonHeading, seasonLabel } from "@/utils/seasonLabel";
 import { replacementSeason } from "@/utils/seasonSelection";
-import { getSeriesPlaybackTarget } from "@/utils/seriesPlaybackTarget";
+import {
+  getSeriesPlaybackTarget,
+  seriesPlayLabel,
+} from "@/utils/seriesPlaybackTarget";
 
 const HORIZONTAL_PADDING = scaleSize(80);
 const TOP_PADDING = scaleSize(140);
 const SCALE_PADDING = scaleSize(20);
+// The row holds up to five buttons; an unbounded play or season label would
+// push the trailing controls out of the column and over the poster.
+const ACTION_LABEL_MAX_WIDTH = scaleSize(280);
 
 interface TVSeriesPageProps {
   item: BaseItemDto;
@@ -388,20 +396,11 @@ export const TVSeriesPage: React.FC<TVSeriesPageProps> = ({
     showSeasonModal,
   ]);
 
-  // Get play button text
-  const playButtonText = useMemo(() => {
-    if (!nextUnwatchedEpisode) return t("common.play");
-
-    const season = nextUnwatchedEpisode.ParentIndexNumber;
-    const episode = nextUnwatchedEpisode.IndexNumber;
-    const hasProgress =
-      (nextUnwatchedEpisode.UserData?.PlaybackPositionTicks ?? 0) > 0;
-
-    if (hasProgress) {
-      return `${t("home.continue")} S${season}:E${episode}`;
-    }
-    return `${t("common.play")} S${season}:E${episode}`;
-  }, [nextUnwatchedEpisode, t]);
+  // Covered by utils/seriesPlaybackTarget.test.ts.
+  const playButtonText = useMemo(
+    () => seriesPlayLabel(t, nextUnwatchedEpisode),
+    [nextUnwatchedEpisode, t],
+  );
 
   if (!item) return null;
 
@@ -418,8 +417,10 @@ export const TVSeriesPage: React.FC<TVSeriesPageProps> = ({
         }}
       >
         <ItemImage
-          variant='Backdrop'
+          kind='backdrop'
           item={item}
+          width={windowWidth}
+          height={windowHeight}
           style={{ width: "100%", height: "100%" }}
         />
         {/* Gradient overlays for readability */}
@@ -494,10 +495,12 @@ export const TVSeriesPage: React.FC<TVSeriesPageProps> = ({
                   style={{ marginRight: scaleSize(10) }}
                 />
                 <Text
+                  numberOfLines={1}
                   style={{
                     fontSize: typography.callout,
                     fontWeight: "bold",
                     color: "#000000",
+                    maxWidth: ACTION_LABEL_MAX_WIDTH,
                   }}
                 >
                   {playButtonText}
@@ -511,11 +514,13 @@ export const TVSeriesPage: React.FC<TVSeriesPageProps> = ({
                   variant='glass'
                 >
                   <Text
+                    numberOfLines={1}
                     style={{
                       fontSize: typography.callout,
                       fontWeight: "bold",
                       color: "#FFFFFF",
                       marginRight: scaleSize(10),
+                      maxWidth: ACTION_LABEL_MAX_WIDTH,
                     }}
                   >
                     {selectedSeasonName}
@@ -541,10 +546,12 @@ export const TVSeriesPage: React.FC<TVSeriesPageProps> = ({
                     style={{ marginRight: scaleSize(10) }}
                   />
                   <Text
+                    numberOfLines={1}
                     style={{
                       fontSize: typography.callout,
                       fontWeight: "bold",
                       color: "#000000",
+                      maxWidth: ACTION_LABEL_MAX_WIDTH,
                     }}
                   >
                     {t("player.shuffle")}
@@ -561,11 +568,24 @@ export const TVSeriesPage: React.FC<TVSeriesPageProps> = ({
                   refSetter={seerr.setButtonRef}
                 />
               )}
+
+              {/* Last: a sheet of its own, for the series as a whole.
+                  Nothing offline or without Seerr. */}
+              <TVLibraryIssueButton
+                item={item}
+                disabled={isSeasonModalVisible}
+              />
             </View>
 
             <TVSeerrMissingSeasons
               seasons={seerr.seasons}
               offersRequest={seerr.offersRequest}
+            />
+            <TVSeerrPendingRequest
+              details={seerr.details}
+              disabled={isSeasonModalVisible}
+              fallbackFocus={playButtonRef}
+              style={{ marginTop: scaleSize(16) }}
             />
           </View>
 
@@ -588,8 +608,10 @@ export const TVSeriesPage: React.FC<TVSeriesPageProps> = ({
               }}
             >
               <ItemImage
-                variant='Primary'
+                kind='primary'
                 item={item}
+                width={windowWidth * TV_DETAIL_POSTER_WIDTH_RATIO}
+                height={windowWidth * TV_DETAIL_POSTER_WIDTH_RATIO * 1.5}
                 style={{ width: "100%", height: "100%" }}
               />
             </View>

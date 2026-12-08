@@ -3,6 +3,7 @@ import { act, renderHook } from "@testing-library/react-native";
 import { Provider } from "jotai";
 import type React from "react";
 import type { ViewInstance } from "react-native";
+import { QueryWrapper } from "@/test-utils/queryWrapper";
 import { tvRequestModalAtom } from "@/utils/atoms/tvRequestModal";
 import {
   type TVSeasonSelectModalState,
@@ -42,11 +43,14 @@ jest.mock("@/hooks/useSeerr", () => {
     useSeerr: () => ({
       seerrUser: { id: 1, permissions: Permission.REQUEST },
     }),
+    // The server's public settings stay unknown, so Seerr's defaults apply.
+    seerrPublicSettingsQuery: () => ({
+      queryKey: ["seerr", "settings", "public"],
+      queryFn: () => null,
+      enabled: false,
+    }),
   };
 });
-jest.mock("@/hooks/useSeerrPublicSettings", () => ({
-  useSeerrPublicSettings: () => undefined,
-}));
 // Opening the sheet is setting its atom: the route itself is not under test.
 jest.mock("@/hooks/useTVSeasonSelectModal", () => {
   const { store: mockStore } = jest.requireActual("@/utils/store");
@@ -71,7 +75,9 @@ const focusable = () => {
 };
 
 const wrapper = ({ children }: { children: React.ReactNode }) => (
-  <Provider store={store}>{children}</Provider>
+  <Provider store={store}>
+    <QueryWrapper>{children}</QueryWrapper>
+  </Provider>
 );
 
 const episode = (season: number): BaseItemDto => ({
@@ -140,6 +146,8 @@ describe("useTVSeerrMissingSeasons", () => {
 
     expect(result.current.seasons).toEqual([]);
     expect(result.current.offersRequest).toBe(false);
+    // The page's approve and decline read these, whatever the library holds.
+    expect(result.current.details).toBe(mockDetails);
   });
 
   // Android TV leaves nothing focused once a sheet's route is gone, and the
