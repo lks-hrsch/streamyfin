@@ -9,12 +9,17 @@ import {
 } from "./streamRanker";
 
 const video: MediaStream = { Type: "Video", Index: 0 };
-const subtitle = (Index: number, Language: string): MediaStream => ({
+const subtitle = (
+  Index: number,
+  Language: string,
+  extra: Partial<MediaStream> = {},
+): MediaStream => ({
   Type: "Subtitle",
   Index,
   Language,
   Codec: "subrip",
   DisplayTitle: `${Language} - SUBRIP`,
+  ...extra,
 });
 const audio = (
   Index: number,
@@ -102,5 +107,81 @@ describe("AudioStreamRanker", () => {
         englishAndGerman,
       ).matched,
     ).toBe(false);
+  });
+});
+
+describe("SubtitleStreamRanker, one language in several variants", () => {
+  const ranker = new StreamRanker(new SubtitleStreamRanker());
+  const sdh = { IsHearingImpaired: true };
+  const forced = { IsForced: true };
+
+  test("keeps a hearing impaired pick when a plain track sits at its old position", () => {
+    const prev: MediaSourceInfo = {
+      MediaStreams: [
+        video,
+        subtitle(1, "ger"),
+        subtitle(2, "eng"),
+        subtitle(3, "eng", sdh),
+      ],
+    };
+    // The plain track is now where the SDH one was; the SDH one comes later.
+    const next = [
+      video,
+      subtitle(1, "eng", forced),
+      subtitle(2, "ger"),
+      subtitle(3, "eng"),
+      subtitle(4, "eng", sdh),
+    ];
+
+    expect(rank(ranker, 3, prev, next)).toEqual({ index: 4, matched: true });
+  });
+
+  // The flag is worth more than the codec and the position together. Listing
+  // the plain track first makes a tie go to it, so this fails at any lower
+  // weight.
+  test("weighs the hearing impaired flag above the codec and the position", () => {
+    const prev: MediaSourceInfo = {
+      MediaStreams: [video, subtitle(1, "eng", sdh)],
+    };
+    const next = [
+      video,
+      subtitle(1, "eng"),
+      subtitle(2, "eng", { ...sdh, Codec: "ass" }),
+    ];
+
+    expect(rank(ranker, 1, prev, next)).toEqual({ index: 2, matched: true });
+  });
+
+  test("keeps a plain pick when a hearing impaired track is listed first", () => {
+    const prev: MediaSourceInfo = {
+      MediaStreams: [
+        video,
+        subtitle(1, "ger"),
+        subtitle(2, "eng"),
+        subtitle(3, "eng", sdh),
+      ],
+    };
+    const next = [
+      video,
+      subtitle(1, "ger"),
+      subtitle(2, "eng", sdh),
+      subtitle(3, "eng"),
+    ];
+
+    expect(rank(ranker, 2, prev, next)).toEqual({ index: 3, matched: true });
+  });
+
+  // The forced track matches the hearing impaired flag, the codec and the
+  // position, the full one none of them: forced still counts for more than
+  // those three, so the full one wins, and a lower weight turns this around.
+  test("prefers a full track to a forced one for a full pick", () => {
+    const prev: MediaSourceInfo = { MediaStreams: [video, subtitle(1, "eng")] };
+    const next = [
+      video,
+      subtitle(1, "eng", forced),
+      subtitle(2, "eng", { ...sdh, Codec: "ass" }),
+    ];
+
+    expect(rank(ranker, 1, prev, next)).toEqual({ index: 2, matched: true });
   });
 });

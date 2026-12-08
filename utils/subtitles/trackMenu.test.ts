@@ -51,6 +51,37 @@ describe("buildSubtitleMenu", () => {
     expect(rows[1].kind).toBe("server");
   });
 
+  test("carries what tells the stream's variant apart onto the row", () => {
+    // The same reason as the language: the memory write reads the row, not a
+    // stream list that may have been refetched since the menu was built.
+    const rows = buildSubtitleMenu(
+      [
+        sub(3, {
+          Language: "eng",
+          Codec: "subrip",
+          DisplayTitle: "English - SUBRIP - SDH",
+          IsHearingImpaired: true,
+        }),
+      ],
+      base,
+    );
+    expect(rows[1].rankable).toEqual({
+      Language: "eng",
+      Codec: "subrip",
+      DisplayTitle: "English - SUBRIP - SDH",
+      IsHearingImpaired: true,
+    });
+  });
+
+  test("gives the off row and a sidecar no rankable track", () => {
+    const rows = buildSubtitleMenu([sub(0)], {
+      ...base,
+      localSubs: [{ name: "English.srt", filePath: "/b.srt" }],
+    });
+    expect(rows.find((r) => r.kind === "off")?.rankable).toBeUndefined();
+    expect(rows.find((r) => r.kind === "sidecar")?.rankable).toBeUndefined();
+  });
+
   test("orders like jellyfin-web: in-container first, externals last", () => {
     const rows = buildSubtitleMenu(
       [sub(0, { IsExternal: true }), sub(1), sub(2, { IsExternal: true })],
@@ -187,6 +218,18 @@ describe("buildAudioMenu", () => {
     expect(rows.map((r) => r.index)).toEqual([1]);
   });
 
+  test("carries what tells the track's variant apart onto the row", () => {
+    const rows = buildAudioMenu(
+      [audio(2, { Language: "eng", Codec: "eac3", DisplayTitle: "English" })],
+      { isTranscoding: false, originalLabel: "Original" },
+    );
+    expect(rows[0].rankable).toEqual({
+      Language: "eng",
+      Codec: "eac3",
+      DisplayTitle: "English",
+    });
+  });
+
   test("marks every row as needing a re-process while transcoding", () => {
     const rows = buildAudioMenu([audio(1), audio(2)], {
       isTranscoding: true,
@@ -271,6 +314,8 @@ describe("buildAudioMenu", () => {
       { isTranscoding: false, originalLabel: "Original" },
     );
     expect(rows[0].label).toBe(`German - DTS - ${title}`);
+    // The series memory matches against the server's order, not the label's.
+    expect(rows[0].rankable?.DisplayTitle).toBe(`${title} - German - DTS`);
   });
 
   test("hands a surface's own formatLabel the reordered DisplayTitle", () => {
