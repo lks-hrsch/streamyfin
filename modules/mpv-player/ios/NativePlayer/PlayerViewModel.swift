@@ -110,7 +110,7 @@ final class PlayerViewModel: NSObject, ObservableObject {
 	/// Set by the view controller — it owns the orientation mask.
 	var onRotateRequested: (() -> Void)?
 	/// tvOS: set by the view controller — it owns the window's
-	/// AVDisplayManager (HDR display criteria).
+	/// AVDisplayManager (HDR display criteria). The rate is 0 when it is not known.
 	var onHDRModeDetected: ((HDRMode, Double) -> Void)?
 
 	// MARK: - Playback state
