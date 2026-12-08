@@ -26,7 +26,9 @@ describe("tvOS display criteria detection", () => {
         "case MPV_EVENT_VIDEO_RECONFIG:",
         "case MPV_EVENT_START_FILE:",
       ),
-    ).toMatch(/#if os\(tvOS\)\s+(?:\/\/[^\n]*\s+)*detectHDRMode\(\)\s+#endif/);
+    ).toMatch(
+      /#if os\(tvOS\)\s+(?:\/\/[^\n]*\n\s*)*detectHDRMode\(\)\s+#endif/,
+    );
     expect(
       section(renderer, "case MPV_EVENT_FILE_LOADED:", "case MPV_EVENT_SEEK:"),
     ).not.toContain("detectHDRMode()");
