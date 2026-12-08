@@ -9,6 +9,7 @@ import ReanimatedSwipeable, {
 import { useMMKVString } from "react-native-mmkv";
 import { Colors } from "@/constants/Colors";
 import { useGlobalModal } from "@/providers/GlobalModalProvider";
+import { logAndCaptureError } from "@/utils/log";
 import {
   deleteAccountCredential,
   getPreviousServers,
@@ -321,8 +322,19 @@ export const PreviousServersList: React.FC<PreviousServersListProps> = ({
           />
         ))}
         <ListItem
-          onPress={() => {
-            setPreviousServers("[]");
+          onPress={async () => {
+            // One at a time: each removal rewrites the list it read. A server
+            // the keychain will not let go of stays listed for another try
+            // and must not keep the ones after it from being forgotten.
+            for (const { address } of previousServers) {
+              try {
+                await handleRemoveServer(address);
+              } catch (error) {
+                logAndCaptureError("Forgetting a saved server failed", error);
+              }
+            }
+            // A failed removal may have dropped some of its accounts already.
+            refreshServers();
           }}
           title={t("server.clear_button")}
           textColor='red'
