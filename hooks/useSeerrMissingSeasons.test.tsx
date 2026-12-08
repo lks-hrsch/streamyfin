@@ -1,5 +1,6 @@
 import type { BaseItemDto } from "@jellyfin/sdk/lib/generated-client/models";
 import { renderHook } from "@testing-library/react-native";
+import { QueryWrapper } from "@/test-utils/queryWrapper";
 import {
   MediaRequestStatus,
   MediaStatus,
@@ -19,11 +20,14 @@ jest.mock("@/hooks/useSeerr", () => {
     useSeerr: () => ({
       seerrUser: { id: 1, permissions: Permission.REQUEST },
     }),
+    // The server's public settings stay unknown, so Seerr's defaults apply.
+    seerrPublicSettingsQuery: () => ({
+      queryKey: ["seerr", "settings", "public"],
+      queryFn: () => null,
+      enabled: false,
+    }),
   };
 });
-jest.mock("@/hooks/useSeerrPublicSettings", () => ({
-  useSeerrPublicSettings: () => undefined,
-}));
 
 // Seerr knows the series with its first season available and the second not.
 const details = {
@@ -60,8 +64,11 @@ const episode = (season: number): BaseItemDto => ({
 });
 
 const missing = async (episodes: BaseItemDto[] | undefined) =>
-  (await renderHook(() => useSeerrMissingSeasons(series, episodes))).result
-    .current;
+  (
+    await renderHook(() => useSeerrMissingSeasons(series, episodes), {
+      wrapper: QueryWrapper,
+    })
+  ).result.current;
 
 beforeEach(() => {
   mockTitle.mediaType = MediaType.TV;

@@ -2,8 +2,7 @@ import type { Api } from "@jellyfin/sdk";
 import type { BaseItemDto } from "@jellyfin/sdk/lib/generated-client";
 import { SYNCPLAY_QUEUE_POSTER_WIDTH } from "@/constants/SyncPlay";
 import { episodeCode } from "@/utils/episodeLabel";
-import { getPrimaryImageUrl } from "@/utils/jellyfin/image/getPrimaryImageUrl";
-import { toImagePixels } from "@/utils/jellyfin/image/imagePixels";
+import { getItemImageUrl } from "@/utils/jellyfin/image/getItemImageUrl";
 
 /** Under a queue row's title: the series for an episode, the year for a film. */
 export const syncPlayQueueSubtitle = (item: BaseItemDto): string =>
@@ -18,9 +17,6 @@ export const syncPlayQueuePosterUrl = (
   api: Api | null | undefined,
   item: BaseItemDto | undefined,
 ): string | null =>
-  getPrimaryImageUrl({
-    api,
-    item:
-      item?.Type === "Episode" && item.SeriesId ? { Id: item.SeriesId } : item,
-    width: toImagePixels(SYNCPLAY_QUEUE_POSTER_WIDTH),
+  getItemImageUrl(api, item, "poster", {
+    width: SYNCPLAY_QUEUE_POSTER_WIDTH,
   });

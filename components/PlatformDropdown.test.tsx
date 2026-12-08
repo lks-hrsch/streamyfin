@@ -31,13 +31,14 @@ jest.mock("@expo/ui/swift-ui", () => {
     ),
   };
 });
-// The modifiers stand in as strings, so a spec can read which ones a Menu got.
 jest.mock("@expo/ui/swift-ui/modifiers", () => ({
-  disabled: jest.fn(),
-  menuOrder: (order: string) => `menuOrder:${order}`,
-  menuStyle: (style: string) => `menuStyle:${style}`,
-  buttonStyle: (style: string) => `buttonStyle:${style}`,
-  menuIndicator: (visibility: string) => `menuIndicator:${visibility}`,
+  disabled: (value: boolean) => ({ disabled: value }),
+  menuOrder: (order: string) => ({ menuOrder: order }),
+  accessibilityLabel: (label: string) => ({ accessibilityLabel: label }),
+  accessibilityValue: (value: string) => ({ accessibilityValue: value }),
+  menuStyle: (style: string) => ({ menuStyle: style }),
+  buttonStyle: (style: string) => ({ buttonStyle: style }),
+  menuIndicator: (visibility: string) => ({ menuIndicator: visibility }),
 }));
 jest.mock("@/providers/GlobalModalProvider", () => ({
   useGlobalModal: () => ({
@@ -120,6 +121,102 @@ describe("PlatformDropdown on iOS", () => {
     expect(onPickSecond).toHaveBeenCalledTimes(1);
     expect(onOptionSelect).toHaveBeenCalledWith(2);
   });
+
+  // The trigger's text never reaches VoiceOver through the SwiftUI Menu: it announced a bare pop-up button.
+  test("names its control and its value to screen readers", async () => {
+    await render(
+      <PlatformDropdown
+        groups={groups}
+        trigger={<Text>Pick</Text>}
+        accessibilityLabel='Salon'
+        accessibilityValue='First'
+      />,
+    );
+
+    expect(mockMenu).toHaveBeenCalledWith(
+      expect.objectContaining({
+        modifiers: [
+          { menuOrder: "fixed" },
+          { accessibilityLabel: "Salon" },
+          { accessibilityValue: "First" },
+        ],
+      }),
+    );
+  });
+
+  // pointerEvents='none' on the wrapper stops the touch, but SwiftUI still drew
+  // the menu enabled. The modifier is what dims it, so it must reach the Menu.
+  test("a disabled dropdown carries SwiftUI's disabled modifier", async () => {
+    await render(
+      <PlatformDropdown groups={groups} trigger={<Text>Pick</Text>} disabled />,
+    );
+
+    expect(mockMenu).toHaveBeenCalledWith(
+      expect.objectContaining({
+        modifiers: [{ menuOrder: "fixed" }, { disabled: true }],
+      }),
+    );
+  });
+
+  test("the disabled modifier follows the accessibility ones", async () => {
+    await render(
+      <PlatformDropdown
+        groups={groups}
+        trigger={<Text>Pick</Text>}
+        accessibilityLabel='Salon'
+        accessibilityValue='First'
+        disabled
+      />,
+    );
+
+    expect(mockMenu).toHaveBeenCalledWith(
+      expect.objectContaining({
+        modifiers: [
+          { menuOrder: "fixed" },
+          { accessibilityLabel: "Salon" },
+          { accessibilityValue: "First" },
+          { disabled: true },
+        ],
+      }),
+    );
+  });
+
+  test("an enabled dropdown carries no disabled modifier", async () => {
+    await render(
+      <PlatformDropdown
+        groups={groups}
+        trigger={<Text>Pick</Text>}
+        disabled={false}
+      />,
+    );
+
+    expect(mockMenu).toHaveBeenCalledWith(
+      expect.objectContaining({
+        modifiers: [{ menuOrder: "fixed" }],
+      }),
+    );
+  });
+});
+
+describe("PlatformDropdown on Android", () => {
+  beforeEach(() => jest.replaceProperty(Platform, "OS", "android"));
+  afterEach(() => jest.restoreAllMocks());
+
+  // Several rows can share a value: the control names what it sets, not only its value.
+  test("names its control and its value to screen readers", async () => {
+    await render(
+      <PlatformDropdown
+        groups={groups}
+        trigger={<Text>Pick</Text>}
+        accessibilityLabel='Salon'
+        accessibilityValue='First'
+      />,
+    );
+
+    expect(screen.getByLabelText("Salon").props.accessibilityValue).toEqual({
+      text: "First",
+    });
+  });
 });
 
 describe("PlatformDropdown on the Mac", () => {
@@ -148,10 +245,10 @@ describe("PlatformDropdown on the Mac", () => {
     expect(mockMenu).toHaveBeenCalledWith(
       expect.objectContaining({
         modifiers: [
-          "menuOrder:fixed",
-          "menuStyle:button",
-          "buttonStyle:plain",
-          "menuIndicator:hidden",
+          { menuOrder: "fixed" },
+          { menuStyle: "button" },
+          { buttonStyle: "plain" },
+          { menuIndicator: "hidden" },
         ],
       }),
     );
@@ -166,6 +263,8 @@ describe("PlatformDropdown on the Mac", () => {
       <PlatformDropdown groups={groups} trigger={<Text>Pick</Text>} />,
     );
 
-    expect(mockMenu.mock.calls[0][0].modifiers).toEqual(["menuOrder:fixed"]);
+    expect(mockMenu.mock.calls[0][0].modifiers).toEqual([
+      { menuOrder: "fixed" },
+    ]);
   });
 });

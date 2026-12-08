@@ -73,6 +73,9 @@ import {
 const HORIZONTAL_PADDING = scaleSize(80);
 const TOP_PADDING = scaleSize(140);
 const SCALE_PADDING = scaleSize(20);
+// The row holds up to five buttons; an unbounded play or season label would
+// push the trailing controls out of the column and over the poster.
+const ACTION_LABEL_MAX_WIDTH = scaleSize(280);
 
 interface TVSeriesPageProps {
   item: BaseItemDto;
@@ -414,8 +417,10 @@ export const TVSeriesPage: React.FC<TVSeriesPageProps> = ({
         }}
       >
         <ItemImage
-          variant='Backdrop'
+          kind='backdrop'
           item={item}
+          width={windowWidth}
+          height={windowHeight}
           style={{ width: "100%", height: "100%" }}
         />
         {/* Gradient overlays for readability */}
@@ -490,10 +495,12 @@ export const TVSeriesPage: React.FC<TVSeriesPageProps> = ({
                   style={{ marginRight: scaleSize(10) }}
                 />
                 <Text
+                  numberOfLines={1}
                   style={{
                     fontSize: typography.callout,
                     fontWeight: "bold",
                     color: "#000000",
+                    maxWidth: ACTION_LABEL_MAX_WIDTH,
                   }}
                 >
                   {playButtonText}
@@ -507,11 +514,13 @@ export const TVSeriesPage: React.FC<TVSeriesPageProps> = ({
                   variant='glass'
                 >
                   <Text
+                    numberOfLines={1}
                     style={{
                       fontSize: typography.callout,
                       fontWeight: "bold",
                       color: "#FFFFFF",
                       marginRight: scaleSize(10),
+                      maxWidth: ACTION_LABEL_MAX_WIDTH,
                     }}
                   >
                     {selectedSeasonName}
@@ -537,10 +546,12 @@ export const TVSeriesPage: React.FC<TVSeriesPageProps> = ({
                     style={{ marginRight: scaleSize(10) }}
                   />
                   <Text
+                    numberOfLines={1}
                     style={{
                       fontSize: typography.callout,
                       fontWeight: "bold",
                       color: "#000000",
+                      maxWidth: ACTION_LABEL_MAX_WIDTH,
                     }}
                   >
                     {t("player.shuffle")}
@@ -597,8 +608,10 @@ export const TVSeriesPage: React.FC<TVSeriesPageProps> = ({
               }}
             >
               <ItemImage
-                variant='Primary'
+                kind='primary'
                 item={item}
+                width={windowWidth * TV_DETAIL_POSTER_WIDTH_RATIO}
+                height={windowWidth * TV_DETAIL_POSTER_WIDTH_RATIO * 1.5}
                 style={{ width: "100%", height: "100%" }}
               />
             </View>

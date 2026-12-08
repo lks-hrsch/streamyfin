@@ -239,7 +239,10 @@ export const SeasonPicker: React.FC<Props> = ({ item, initialSeasonIndex }) => {
         minHeight: 144 * nrOfEpisodes,
       }}
     >
-      <View className='flex flex-row justify-start items-center px-4'>
+      <View
+        className='flex flex-row flex-wrap justify-start items-center px-4'
+        style={{ gap: 8 }}
+      >
         <SeasonDropdown
           item={item}
           seasons={seasons}
@@ -254,7 +257,7 @@ export const SeasonPicker: React.FC<Props> = ({ item, initialSeasonIndex }) => {
           }}
         />
         {episodes?.length && !isOffline ? (
-          <View className='flex flex-row items-center space-x-2'>
+          <View className='flex flex-row items-center' style={{ gap: 8 }}>
             <DownloadItems
               title={t("item_card.download.download_season")}
               className='ml-2'

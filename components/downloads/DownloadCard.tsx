@@ -14,6 +14,7 @@ import useRouter from "@/hooks/useAppRouter";
 import { useNetworkAwareQueryClient } from "@/hooks/useNetworkAwareQueryClient";
 import { useDownload } from "@/providers/DownloadProvider";
 import { calculateSmoothedETA } from "@/providers/Downloads/hooks/useDownloadSpeedCalculator";
+import { useDownloadStalled } from "@/providers/Downloads/hooks/useDownloadStalled";
 import { JobStatus } from "@/providers/Downloads/types";
 import { estimateTranscodeSize } from "@/utils/downloadSize";
 import { storage } from "@/utils/mmkv";
@@ -39,6 +40,7 @@ export const DownloadCard = ({ process, ...props }: DownloadCardProps) => {
   const { cancelDownload, resumeDownload } = useDownload();
   const router = useRouter();
   const queryClient = useNetworkAwareQueryClient();
+  const isStalled = useDownloadStalled(process);
 
   const handleDelete = async (id: string) => {
     try {
@@ -118,6 +120,12 @@ export const DownloadCard = ({ process, ...props }: DownloadCardProps) => {
   if (!process?.item?.Id) {
     return null;
   }
+
+  // A paused download waits for the network: its last speed and ETA are stale.
+  const isMoving = !isStalled && !isPaused;
+  const activeSpeed =
+    isMoving && (process.speed ?? 0) > 0 ? process.speed : undefined;
+  const activeEta = isMoving ? eta : null;
 
   return (
     <TouchableOpacity
@@ -216,15 +224,22 @@ export const DownloadCard = ({ process, ...props }: DownloadCardProps) => {
             </View>
 
             {/* Row 2: Speed + ETA */}
+            {/* No fragment here: NativeWind 2 spaces gap-x by cloning each direct
+                child with a style, and a fragment cannot take one. */}
             <View className='flex flex-row items-center gap-x-2 mt-0.5'>
-              {process.speed && process.speed > 0 && (
-                <Text className='text-xs text-purple-400'>
-                  {bytesToMB(process.speed).toFixed(2)} MB/s
+              {isStalled && (
+                <Text className='text-xs text-yellow-400'>
+                  {t("home.downloads.stalled")}
                 </Text>
               )}
-              {eta && !isPaused && (
+              {activeSpeed !== undefined && (
+                <Text className='text-xs text-purple-400'>
+                  {bytesToMB(activeSpeed).toFixed(2)} MB/s
+                </Text>
+              )}
+              {activeEta && (
                 <Text className='text-xs text-green-400'>
-                  {t("home.downloads.eta", { eta: eta })}
+                  {t("home.downloads.eta", { eta: activeEta })}
                 </Text>
               )}
             </View>

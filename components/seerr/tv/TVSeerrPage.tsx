@@ -2,11 +2,19 @@ import { Ionicons } from "@expo/vector-icons";
 import { useQuery } from "@tanstack/react-query";
 import { BlurView } from "expo-blur";
 import { LinearGradient } from "expo-linear-gradient";
-import { useLocalSearchParams } from "expo-router";
-import React, { useCallback, useMemo, useState } from "react";
+import { useIsFocused, useLocalSearchParams, useSegments } from "expo-router";
+import { useAtomValue } from "jotai";
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
 import {
   Animated,
+  Platform,
   Pressable,
   ScrollView,
   TVFocusGuideView,
@@ -35,10 +43,14 @@ import { useScaledTVTypography } from "@/constants/TVTypography";
 import { BACKGROUND_IMAGE_TRANSITION } from "@/constants/Values";
 import useRouter from "@/hooks/useAppRouter";
 import { useSeerr } from "@/hooks/useSeerr";
+import { useSeerrAutoRequest } from "@/hooks/useSeerrAutoRequest";
 import { useSeerrRequestOffer } from "@/hooks/useSeerrRequestOffer";
 import { useTVRequestModal } from "@/hooks/useTVRequestModal";
 import { useTVSeasonSelectModal } from "@/hooks/useTVSeasonSelectModal";
-import { seasonsWithStatus } from "@/utils/seerr/seasons";
+import { tvRequestModalAtom } from "@/utils/atoms/tvRequestModal";
+import { tvSeasonSelectModalAtom } from "@/utils/atoms/tvSeasonSelectModal";
+import { seerrTabGroupOrHome } from "@/utils/seerr/navigation";
+import type { SeerrDetailRouteParams } from "@/utils/seerr/seriesRequest";
 import type {
   MediaRequestBody,
   MovieDetails,
@@ -46,7 +58,7 @@ import type {
   TvDetails,
   TvResult,
 } from "@/utils/seerr/types";
-import { MediaStatus, MediaType } from "@/utils/seerr/types";
+import { MediaType } from "@/utils/seerr/types";
 
 // Cast card component
 interface TVCastCardProps {
@@ -164,20 +176,17 @@ export const TVSeerrPage: React.FC = () => {
   const params = useLocalSearchParams();
   const { t } = useTranslation();
   const router = useRouter();
+  const segments = useSegments();
+  const from = seerrTabGroupOrHome(segments as string[]);
 
   const {
     mediaTitle: titleParam,
     releaseYear: yearParam,
     posterSrc,
     mediaType,
+    autoRequest,
     ...result
-  } = params as unknown as {
-    mediaTitle: string;
-    releaseYear: number;
-    canRequest: string;
-    posterSrc: string;
-    mediaType: MediaType;
-  } & Partial<MovieResult | TvResult | MovieDetails | TvDetails>;
+  } = params as unknown as SeerrDetailRouteParams;
 
   const { seerrApi, requestMedia, getTitle, getYear } = useSeerr();
   const { showRequestModal } = useTVRequestModal();
@@ -195,7 +204,9 @@ export const TVSeerrPage: React.FC = () => {
 
   const {
     data: details,
+    isError,
     isFetching,
+    isFetchedAfterMount,
     isLoading,
     refetch,
   } = useQuery({
@@ -216,22 +227,12 @@ export const TVSeerrPage: React.FC = () => {
   const releaseYear = getYear(details) || yearParam;
 
   // Request, or Seerr's Request more, by the phone's own rule.
-  const { hasAdvancedRequestPermission, requestMore, offersRequest } =
-    useSeerrRequestOffer(details, mediaType);
-
-  // Get seasons with status for TV shows
-  const seasons = useMemo(
-    () =>
-      details && mediaType === MediaType.TV
-        ? seasonsWithStatus(details as TvDetails)
-        : [],
-    [details, mediaType],
-  );
-
-  const _allSeasonsAvailable = useMemo(
-    () => seasons.every((season) => season.status === MediaStatus.AVAILABLE),
-    [seasons],
-  );
+  const {
+    hasAdvancedRequestPermission,
+    requestMore,
+    offersRequest,
+    isSettingsLoading,
+  } = useSeerrRequestOffer(details, mediaType);
 
   // Get cast
   const cast = useMemo(() => {
@@ -347,11 +348,52 @@ export const TVSeerrPage: React.FC = () => {
     ],
   );
 
+  const isFocused = useIsFocused();
+  useSeerrAutoRequest({
+    enabled: autoRequest === "true" && mediaType === MediaType.TV,
+    isFocused,
+    isFetchedAfterMount,
+    // offersRequest reads the specials off until the public settings answer.
+    isFetching: isFetching || isSettingsLoading,
+    isError,
+    offersRequest,
+    refetch,
+    onOpen: handleOpenSeasonSelectModal,
+  });
+
+  // Android TV restores focus to nothing when a modal route closes. The row
+  // remounts once the modal is gone — hasTVPreferredFocus is only reliably
+  // honored at mount, so a remount pulls the focus where a requestTVFocus on
+  // an existing view is refused. The atom is the open→closed signal, but a
+  // modal's close() nulls it before router.back(), while its focus trap is
+  // still mounted — so the remount also waits for the screen's focus, which
+  // only lands once the pop has finished.
+  const seasonModalOpen = useAtomValue(tvSeasonSelectModalAtom) !== null;
+  const requestModalOpen = useAtomValue(tvRequestModalAtom) !== null;
+  const modalOpen = seasonModalOpen || requestModalOpen;
+  const modalWasOpenRef = useRef(false);
+  const [focusEpoch, setFocusEpoch] = useState(0);
+  useEffect(() => {
+    if (Platform.OS !== "android") return;
+    if (modalOpen) {
+      modalWasOpenRef.current = true;
+      return;
+    }
+    if (!modalWasOpenRef.current || !isFocused) return;
+    // Not before the idle task runs: a blur in between cancels it, and the
+    // focus that comes back must schedule one again.
+    const task = requestIdleCallback(() => {
+      modalWasOpenRef.current = false;
+      setFocusEpoch((epoch) => epoch + 1);
+    });
+    return () => cancelIdleCallback(task);
+  }, [isFocused, modalOpen]);
+
   const handleCastPress = useCallback(
     (personId: number) => {
-      router.push(`/(auth)/seerr/person/${personId}` as any);
+      router.push(`/(auth)/(tabs)/${from}/seerr/person/${personId}` as any);
     },
-    [router],
+    [router, from],
   );
 
   if (isLoading || isFetching) {
@@ -557,8 +599,10 @@ export const TVSeerrPage: React.FC = () => {
               </BlurView>
             )}
 
-            {/* Action buttons */}
+            {/* Action buttons. Keyed by focusEpoch so a closed modal can
+                remount the row and let preferred focus land natively. */}
             <View
+              key={focusEpoch}
               style={{
                 flexDirection: "row",
                 gap: 16,

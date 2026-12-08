@@ -1,7 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import type { BottomSheetModalMethods } from "@gorhom/bottom-sheet/lib/typescript/types";
 import { useQuery } from "@tanstack/react-query";
-import { useLocalSearchParams, useNavigation } from "expo-router";
+import { useIsFocused, useLocalSearchParams, useNavigation } from "expo-router";
 import type React from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -30,8 +30,10 @@ import {
 } from "@/constants/Values";
 import { useDismissKeyboardOnLeave } from "@/hooks/useDismissKeyboardOnLeave";
 import { useSeerr } from "@/hooks/useSeerr";
+import { useSeerrAutoRequest } from "@/hooks/useSeerrAutoRequest";
 import { useSeerrRequestOffer } from "@/hooks/useSeerrRequestOffer";
 import { ANIME_KEYWORD_ID } from "@/utils/seerr/data";
+import type { SeerrDetailRouteParams } from "@/utils/seerr/seriesRequest";
 import type {
   MediaRequestBody,
   MovieDetails,
@@ -48,24 +50,26 @@ const MobilePage: React.FC = () => {
   const params = useLocalSearchParams();
   const { t } = useTranslation();
 
-  const { mediaTitle, releaseYear, posterSrc, mediaType, ...result } =
-    params as unknown as {
-      mediaTitle: string;
-      releaseYear: number;
-      canRequest: string;
-      posterSrc: string;
-      mediaType: MediaType;
-    } & Partial<MovieResult | TvResult | MovieDetails | TvDetails>;
+  const {
+    mediaTitle: titleParam,
+    releaseYear: yearParam,
+    posterSrc,
+    mediaType,
+    autoRequest,
+    ...result
+  } = params as unknown as SeerrDetailRouteParams;
 
   const navigation = useNavigation();
-  const { seerrApi, seerrUser, requestMedia } = useSeerr();
+  const { seerrApi, seerrUser, requestMedia, getTitle, getYear } = useSeerr();
 
   const [requestBody, _setRequestBody] = useState<MediaRequestBody>();
   const advancedReqModalRef = useRef<BottomSheetModalMethods>(null);
 
   const {
     data: details,
+    isError,
     isFetching,
+    isFetchedAfterMount,
     isLoading,
     refetch,
   } = useQuery({
@@ -84,16 +88,25 @@ const MobilePage: React.FC = () => {
     },
   });
 
+  // Route params can be blank when the entry point never had them; the TV
+  // page already prefers the fetched title and year for the same reason.
+  const mediaTitle = getTitle(details) || titleParam;
+  const releaseYear = getYear(details) || yearParam;
+
   // Request, or Seerr's Request more on a series it knows with seasons left.
-  const { hasAdvancedRequestPermission, requestMore, offersRequest } =
-    useSeerrRequestOffer(details, mediaType);
+  const {
+    hasAdvancedRequestPermission,
+    requestMore,
+    offersRequest,
+    isSettingsLoading,
+  } = useSeerrRequestOffer(details, mediaType);
 
   const setRequestBody = useCallback(
     (body: MediaRequestBody) => {
       _setRequestBody(body);
       advancedReqModalRef?.current?.present?.();
     },
-    [requestBody, _setRequestBody, advancedReqModalRef],
+    [_setRequestBody, advancedReqModalRef],
   );
 
   const request = useCallback(async () => {
@@ -121,7 +134,23 @@ const MobilePage: React.FC = () => {
     mediaTitle,
     refetch,
     mediaType,
+    setRequestBody,
   ]);
+
+  // Covered by components/seerr/SeerrPage.test.tsx and
+  // hooks/useSeerrAutoRequest.test.tsx.
+  const isFocused = useIsFocused();
+  useSeerrAutoRequest({
+    enabled: autoRequest === "true" && mediaType === MediaType.TV,
+    isFocused,
+    isFetchedAfterMount,
+    // offersRequest reads the specials off until the public settings answer.
+    isFetching: isFetching || isSettingsLoading,
+    isError,
+    offersRequest,
+    refetch,
+    onOpen: request,
+  });
 
   const isAnime = useMemo(
     () =>
@@ -138,6 +167,8 @@ const MobilePage: React.FC = () => {
     }
   }, [details]);
 
+  const backdropPath = result.backdropPath || details?.backdropPath;
+
   return (
     <View
       className='flex-1 relative'
@@ -151,7 +182,7 @@ const MobilePage: React.FC = () => {
         headerHeight={300}
         headerImage={
           <View>
-            {result.backdropPath ? (
+            {backdropPath ? (
               <Image
                 cachePolicy={"memory-disk"}
                 transition={BACKGROUND_IMAGE_TRANSITION}
@@ -160,10 +191,7 @@ const MobilePage: React.FC = () => {
                   height: "100%",
                 }}
                 source={{
-                  uri: seerrApi?.imageProxy(
-                    result.backdropPath,
-                    SEERR_BACKDROP_SIZE,
-                  ),
+                  uri: seerrApi?.imageProxy(backdropPath, SEERR_BACKDROP_SIZE),
                 }}
               />
             ) : (
@@ -194,11 +222,12 @@ const MobilePage: React.FC = () => {
                 <View className='flex flex-col w-56'>
                   <SeerrRatings
                     result={
-                      result as
+                      details ??
+                      ({ ...result, mediaType } as
                         | MovieResult
                         | TvResult
                         | MovieDetails
-                        | TvDetails
+                        | TvDetails)
                     }
                   />
                   <Text selectable className='font-bold text-2xl mb-1'>
@@ -214,7 +243,9 @@ const MobilePage: React.FC = () => {
                   cachePolicy={"memory-disk"}
                   transition={BACKGROUND_IMAGE_TRANSITION}
                   source={{
-                    uri: posterSrc,
+                    uri:
+                      posterSrc ||
+                      seerrApi?.imageProxy(details?.posterPath, "w342"),
                   }}
                 />
               </View>
@@ -263,7 +294,10 @@ const MobilePage: React.FC = () => {
                 onDecided={refetch}
                 className='mt-4'
               />
-              <OverviewText text={result.overview} className='mt-4' />
+              <OverviewText
+                text={details?.overview || result.overview}
+                className='mt-4'
+              />
             </View>
 
             {mediaType === MediaType.TV && (
