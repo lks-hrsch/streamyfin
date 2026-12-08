@@ -11,9 +11,11 @@ import { MediaType, type TvDetails } from "@/utils/seerr/types";
 /**
  * The seasons of a library series that Seerr does not report as available,
  * with where each stands, and whether the user may ask for them by the Seerr
- * page's own rule (useSeerrRequestOffer). `details` stays undefined, and the
- * page shows nothing, when Seerr is not set up, has no match for the series,
- * or every season is there. The request sheets take `held`, so that they
+ * page's own rule (useSeerrRequestOffer). `seasons` stays empty, and the page
+ * lists nothing, when Seerr is not set up, has no match for the series, or
+ * every season is there. `details` is Seerr's answer whatever the library
+ * holds: a request can wait for a season the library has meanwhile
+ * (useSeerrPendingRequest). The request sheets take `held`, so that they
  * offer no season the list leaves out.
  */
 export const useSeerrMissingSeasons = (
@@ -40,7 +42,7 @@ export const useSeerrMissingSeasons = (
   );
 
   return {
-    details: seasons.length > 0 ? tv : undefined,
+    details: tv,
     held,
     seasons,
     // The page's rule, but only for what the list leaves: Seerr's details

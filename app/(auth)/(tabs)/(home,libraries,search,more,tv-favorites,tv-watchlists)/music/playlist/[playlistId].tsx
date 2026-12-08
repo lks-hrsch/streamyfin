@@ -14,6 +14,7 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { OutputButton } from "@/components/cast/OutputButton";
 import {
   HeaderButton,
   HeaderButtonGroup,
@@ -33,13 +34,10 @@ import { apiAtom, userAtom } from "@/providers/JellyfinProvider";
 import { useMusicPlayerTrack } from "@/providers/MusicPlayerProvider";
 import { getJellyfinHeadersForUrl } from "@/utils/customHeaders";
 import { getAudioStreamUrl } from "@/utils/jellyfin/audio/getAudioStreamUrl";
-import { getPrimaryImageUrl } from "@/utils/jellyfin/image/getPrimaryImageUrl";
+import { getItemImageUrl } from "@/utils/jellyfin/image/getItemImageUrl";
 import { runtimeTicksToMinutes } from "@/utils/time";
 
 const ARTWORK_SIZE = 120;
-
-// Cast is off on TV.
-const Chromecast = Platform.isTV ? null : require("@/components/Chromecast");
 
 export default function PlaylistDetailScreen() {
   const { playlistId } = useLocalSearchParams<{ playlistId: string }>();
@@ -115,7 +113,7 @@ export default function PlaylistDetailScreen() {
       headerShadowVisible: false,
       headerRight: () => (
         <HeaderButtonGroup>
-          {Chromecast && <Chromecast.Chromecast />}
+          {!Platform.isTV && <OutputButton />}
           <HeaderButton onPress={() => setPlaylistOptionsOpen(true)}>
             <HeaderIcon name='more' />
           </HeaderButton>
@@ -125,7 +123,7 @@ export default function PlaylistDetailScreen() {
   }, [playlist?.Name, navigation]);
 
   const imageUrl = useMemo(
-    () => (playlist ? getPrimaryImageUrl({ api, item: playlist }) : null),
+    () => getItemImageUrl(api, playlist, "primary", { width: ARTWORK_SIZE }),
     [api, playlist],
   );
 

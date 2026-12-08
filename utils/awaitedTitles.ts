@@ -5,9 +5,9 @@ import {
   MY_AWAITED_TITLES_PATH,
 } from "@/constants/Notifications";
 import type { MyEvent } from "@/utils/notificationPreferences";
+import { isInLibrary } from "@/utils/seerr/libraryLinks";
 import {
   MediaRequestStatus,
-  MediaStatus,
   MediaType,
   type MovieDetails,
   type TvDetails,
@@ -121,11 +121,6 @@ export const awaitRequestFrom = (
   };
 };
 
-const ON_THE_SERVER: ReadonlySet<MediaStatus> = new Set([
-  MediaStatus.AVAILABLE,
-  MediaStatus.PARTIALLY_AVAILABLE,
-]);
-
 /**
  * Whether a Seerr page offers to wait for its title: one the server does not have, which the
  * person did not ask for themselves, since Seerr already tells them, while the event reaches them.
@@ -145,9 +140,7 @@ export const showsAwaitButton = ({
 
   const media = details.mediaInfo;
   if (media?.jellyfinMediaId) return false;
-  if (media?.status !== undefined && ON_THE_SERVER.has(media.status)) {
-    return false;
-  }
+  if (isInLibrary(media?.status)) return false;
   return !media?.requests?.some(
     (request) =>
       seerrUserId !== undefined &&
