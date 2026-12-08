@@ -15,13 +15,13 @@ import {
   type ViewInstance,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { toast } from "sonner-native";
 import { Image } from "@/components/common/ServerImage";
 import { Text } from "@/components/common/Text";
 import { GenreTags } from "@/components/GenreTags";
 import { Loader } from "@/components/Loader";
 import { SeerrRatings } from "@/components/Ratings";
 import { SeerrRequestIcon } from "@/components/seerr/SeerrRequestIcon";
+import { TVSeerrPendingRequest } from "@/components/seerr/tv/TVSeerrPendingRequest";
 import { TVSeerrSeasons } from "@/components/seerr/tv/TVSeerrSeasons";
 import { TVButton } from "@/components/tv";
 import { useTVFocusAnimation } from "@/components/tv/hooks/useTVFocusAnimation";
@@ -36,28 +36,17 @@ import { BACKGROUND_IMAGE_TRANSITION } from "@/constants/Values";
 import useRouter from "@/hooks/useAppRouter";
 import { useSeerr } from "@/hooks/useSeerr";
 import { useSeerrRequestOffer } from "@/hooks/useSeerrRequestOffer";
-import { useTVIssueModal } from "@/hooks/useTVIssueModal";
 import { useTVRequestModal } from "@/hooks/useTVRequestModal";
 import { useTVSeasonSelectModal } from "@/hooks/useTVSeasonSelectModal";
-import {
-  canCreateIssues,
-  hasPermission,
-  Permission,
-} from "@/utils/seerr/permissions";
 import { seasonsWithStatus } from "@/utils/seerr/seasons";
 import type {
-  MediaRequest,
   MediaRequestBody,
   MovieDetails,
   MovieResult,
   TvDetails,
   TvResult,
 } from "@/utils/seerr/types";
-import {
-  MediaRequestStatus,
-  MediaStatus,
-  MediaType,
-} from "@/utils/seerr/types";
+import { MediaStatus, MediaType } from "@/utils/seerr/types";
 
 // Cast card component
 interface TVCastCardProps {
@@ -190,20 +179,14 @@ export const TVSeerrPage: React.FC = () => {
     mediaType: MediaType;
   } & Partial<MovieResult | TvResult | MovieDetails | TvDetails>;
 
-  const {
-    seerrApi,
-    seerrUser,
-    requestMedia,
-    refreshAfterRequest,
-    getTitle,
-    getYear,
-  } = useSeerr();
+  const { seerrApi, requestMedia, getTitle, getYear } = useSeerr();
   const { showRequestModal } = useTVRequestModal();
   const { showSeasonSelectModal } = useTVSeasonSelectModal();
-  const { showIssueModal } = useTVIssueModal();
 
   // Refs for TVFocusGuideView destinations (useState triggers re-render when set)
-  const [playButtonRef, setPlayButtonRef] = useState<ViewInstance | null>(null);
+  const [requestButtonRef, setRequestButtonRef] = useState<ViewInstance | null>(
+    null,
+  );
   const [firstCastCardRef, setFirstCastCardRef] = useState<ViewInstance | null>(
     null,
   );
@@ -235,17 +218,6 @@ export const TVSeerrPage: React.FC = () => {
   // Request, or Seerr's Request more, by the phone's own rule.
   const { hasAdvancedRequestPermission, requestMore, offersRequest } =
     useSeerrRequestOffer(details, mediaType);
-
-  const canManageRequests = useMemo(() => {
-    if (!seerrUser) return false;
-    return hasPermission(Permission.MANAGE_REQUESTS, seerrUser.permissions);
-  }, [seerrUser]);
-
-  const pendingRequest = useMemo(() => {
-    return details?.mediaInfo?.requests?.find(
-      (r: MediaRequest) => r.status === MediaRequestStatus.PENDING,
-    );
-  }, [details]);
 
   // Get seasons with status for TV shows
   const seasons = useMemo(
@@ -280,30 +252,6 @@ export const TVSeerrPage: React.FC = () => {
   }, [posterSrc, details, seerrApi]);
 
   // Handlers
-  const handleApproveRequest = useCallback(async () => {
-    if (!pendingRequest?.id) return;
-    try {
-      await seerrApi?.approveRequest(pendingRequest.id);
-      toast.success(t("seerr.toasts.request_approved"));
-      refetch();
-      refreshAfterRequest();
-    } catch (_error) {
-      toast.error(t("seerr.toasts.failed_to_approve_request"));
-    }
-  }, [seerrApi, pendingRequest, refetch, refreshAfterRequest, t]);
-
-  const handleDeclineRequest = useCallback(async () => {
-    if (!pendingRequest?.id) return;
-    try {
-      await seerrApi?.declineRequest(pendingRequest.id);
-      toast.success(t("seerr.toasts.request_declined"));
-      refetch();
-      refreshAfterRequest();
-    } catch (_error) {
-      toast.error(t("seerr.toasts.failed_to_decline_request"));
-    }
-  }, [seerrApi, pendingRequest, refetch, refreshAfterRequest, t]);
-
   const handleRequest = useCallback(async () => {
     const body: MediaRequestBody = {
       mediaId: Number(result.id!),
@@ -399,35 +347,12 @@ export const TVSeerrPage: React.FC = () => {
     ],
   );
 
-  const handlePlay = useCallback(() => {
-    const jellyfinMediaId = details?.mediaInfo?.jellyfinMediaId;
-    if (!jellyfinMediaId) return;
-    router.push({
-      pathname:
-        mediaType === MediaType.MOVIE
-          ? "/(auth)/(tabs)/(search)/items/page"
-          : "/(auth)/(tabs)/(search)/series/[id]",
-      params: { id: jellyfinMediaId },
-    });
-  }, [details, mediaType, router]);
-
   const handleCastPress = useCallback(
     (personId: number) => {
       router.push(`/(auth)/seerr/person/${personId}` as any);
     },
     [router],
   );
-
-  const hasJellyfinMedia = !!details?.mediaInfo?.jellyfinMediaId;
-  // Only for those Seerr takes an issue from: anyone else would fill in the
-  // sheet to be refused.
-  const offersIssueReport =
-    hasJellyfinMedia && canCreateIssues(seerrUser?.permissions);
-  const requestedByName =
-    pendingRequest?.requestedBy?.displayName ||
-    pendingRequest?.requestedBy?.username ||
-    pendingRequest?.requestedBy?.jellyfinUsername ||
-    t("seerr.unknown_user");
 
   if (isLoading || isFetching) {
     return (
@@ -640,31 +565,6 @@ export const TVSeerrPage: React.FC = () => {
                 marginBottom: 24,
               }}
             >
-              {hasJellyfinMedia && (
-                <TVButton
-                  onPress={handlePlay}
-                  hasTVPreferredFocus
-                  variant='primary'
-                  refSetter={setPlayButtonRef}
-                >
-                  <Ionicons
-                    name='play'
-                    size={28}
-                    color='#000000'
-                    style={{ marginRight: 10 }}
-                  />
-                  <Text
-                    style={{
-                      fontSize: typography.callout,
-                      fontWeight: "bold",
-                      color: "#000000",
-                    }}
-                  >
-                    {t("common.play")}
-                  </Text>
-                </TVButton>
-              )}
-
               {/* Seerr's one request button (RequestButton), as on the phone:
                   a series picks its seasons in the season sheet. */}
               {offersRequest && (
@@ -675,8 +575,8 @@ export const TVSeerrPage: React.FC = () => {
                       : handleRequest
                   }
                   variant='secondary'
-                  hasTVPreferredFocus={!hasJellyfinMedia}
-                  refSetter={!hasJellyfinMedia ? setPlayButtonRef : undefined}
+                  hasTVPreferredFocus
+                  refSetter={setRequestButtonRef}
                   scaleAmount={1.01}
                 >
                   <View style={{ marginRight: 8 }}>
@@ -695,99 +595,10 @@ export const TVSeerrPage: React.FC = () => {
                   </Text>
                 </TVButton>
               )}
-
-              {/* Report an issue in Seerr's yellow, as on the phone, shaped
-                  like the buttons beside it. */}
-              {offersIssueReport && details?.mediaInfo?.id !== undefined && (
-                <TVButton
-                  variant='warning'
-                  onPress={() =>
-                    showIssueModal({
-                      title: mediaTitle,
-                      mediaId: details.mediaInfo!.id,
-                    })
-                  }
-                >
-                  <Ionicons
-                    name='warning-outline'
-                    size={24}
-                    color='#FFFFFF'
-                    style={{ marginRight: 8 }}
-                  />
-                  <Text
-                    style={{
-                      fontSize: typography.callout,
-                      fontWeight: "bold",
-                      color: "#FFFFFF",
-                    }}
-                  >
-                    {t("seerr.report_issue_button")}
-                  </Text>
-                </TVButton>
-              )}
             </View>
 
             {/* Approve/Decline for managers */}
-            {canManageRequests && pendingRequest && (
-              <View style={{ marginBottom: 24 }}>
-                <View
-                  style={{
-                    flexDirection: "row",
-                    alignItems: "center",
-                    marginBottom: 12,
-                  }}
-                >
-                  <Ionicons name='person-outline' size={18} color='#9CA3AF' />
-                  <Text
-                    style={{
-                      fontSize: typography.callout,
-                      color: "#9CA3AF",
-                      marginLeft: 8,
-                    }}
-                  >
-                    {t("seerr.requested_by", { user: requestedByName })}
-                  </Text>
-                </View>
-
-                <View style={{ flexDirection: "row", gap: 16 }}>
-                  <TVButton onPress={handleApproveRequest} variant='secondary'>
-                    <Ionicons
-                      name='checkmark'
-                      size={22}
-                      color='#FFFFFF'
-                      style={{ marginRight: 8 }}
-                    />
-                    <Text
-                      style={{
-                        fontSize: typography.callout,
-                        fontWeight: "600",
-                        color: "#FFFFFF",
-                      }}
-                    >
-                      {t("seerr.approve")}
-                    </Text>
-                  </TVButton>
-
-                  <TVButton onPress={handleDeclineRequest} variant='secondary'>
-                    <Ionicons
-                      name='close'
-                      size={22}
-                      color='#FFFFFF'
-                      style={{ marginRight: 8 }}
-                    />
-                    <Text
-                      style={{
-                        fontSize: typography.callout,
-                        fontWeight: "600",
-                        color: "#FFFFFF",
-                      }}
-                    >
-                      {t("seerr.decline")}
-                    </Text>
-                  </TVButton>
-                </View>
-              </View>
-            )}
+            <TVSeerrPendingRequest details={details} onDecided={refetch} />
           </View>
         </View>
 
@@ -805,16 +616,18 @@ export const TVSeerrPage: React.FC = () => {
             }}
           />
         )}
-        {mediaType === MediaType.TV && firstSeasonCardRef && playButtonRef && (
-          <TVFocusGuideView
-            destinations={[playButtonRef]}
-            style={{
-              height: 1,
-              width: windowWidth,
-              marginLeft: -(insets.left + 80),
-            }}
-          />
-        )}
+        {mediaType === MediaType.TV &&
+          firstSeasonCardRef &&
+          requestButtonRef && (
+            <TVFocusGuideView
+              destinations={[requestButtonRef]}
+              style={{
+                height: 1,
+                width: windowWidth,
+                marginLeft: -(insets.left + 80),
+              }}
+            />
+          )}
 
         {/* Seasons, as the phone lists them */}
         {mediaType === MediaType.TV && details && (
@@ -856,9 +669,9 @@ export const TVSeerrPage: React.FC = () => {
             )}
             {/* Upward: cast → action buttons. A series' seasons sit in
                 between, so there the focus goes up to them on its own. */}
-            {!firstSeasonCardRef && playButtonRef && (
+            {!firstSeasonCardRef && requestButtonRef && (
               <TVFocusGuideView
-                destinations={[playButtonRef]}
+                destinations={[requestButtonRef]}
                 style={{
                   height: 1,
                   width: windowWidth,

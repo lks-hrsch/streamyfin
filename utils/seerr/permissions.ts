@@ -107,3 +107,11 @@ export const canCreateIssues = (permissions: number | undefined): boolean =>
     permissions,
     { type: "or" },
   );
+
+/**
+ * Whether this user decides on Seerr's requests, approving and declining
+ * them: the permission Seerr's approve and decline routes check.
+ */
+export const canManageRequests = (permissions: number | undefined): boolean =>
+  permissions !== undefined &&
+  hasPermission(Permission.MANAGE_REQUESTS, permissions);

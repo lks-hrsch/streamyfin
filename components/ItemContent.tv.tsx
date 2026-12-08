@@ -33,6 +33,7 @@ import { Text } from "@/components/common/Text";
 import { getItemNavigation } from "@/components/common/TouchableItemRouter";
 import { GenreTags } from "@/components/GenreTags";
 import { TVLibraryIssueButton } from "@/components/seerr/tv/TVLibraryIssueButton";
+import { TVLibraryPendingRequest } from "@/components/seerr/tv/TVSeerrPendingRequest";
 import { TVEpisodeList } from "@/components/series/TVEpisodeList";
 import { TVSyncPlayButton } from "@/components/syncplay/TVSyncPlayButton";
 import { TVSimilarItems } from "@/components/TVSimilarItems";
@@ -137,6 +138,11 @@ export const ItemContentTV: React.FC<ItemContentTVProps> = React.memo(
 
     // Auto-play theme music (handles fade in/out and cleanup)
     useTVThemeMusic(item?.Id);
+
+    // Where the focus goes back to once a Seerr decision took its button.
+    const [playButtonRef, setPlayButtonRef] = useState<ViewInstance | null>(
+      null,
+    );
 
     // State for first episode card ref (used for focus guide)
     const [_firstEpisodeRef, setFirstEpisodeRef] =
@@ -819,6 +825,7 @@ export const ItemContentTV: React.FC<ItemContentTVProps> = React.memo(
                     onPress={handlePlay}
                     hasTVPreferredFocus
                     variant='primary'
+                    refSetter={setPlayButtonRef}
                   >
                     <Ionicons
                       name='play'
@@ -961,6 +968,16 @@ export const ItemContentTV: React.FC<ItemContentTVProps> = React.memo(
                     (userData?.PlaybackPositionTicks || 0) / runTimeTicks
                   }
                   fillColor='#FFFFFF'
+                />
+              )}
+
+              {/* A Seerr card opens a movie the library holds here, not on
+                  Seerr's page: a 4K request can still wait for it. */}
+              {item.Type === "Movie" && !isOffline && (
+                <TVLibraryPendingRequest
+                  item={item}
+                  fallbackFocus={playButtonRef}
+                  style={{ marginTop: scaleSize(20) }}
                 />
               )}
             </View>

@@ -24,6 +24,7 @@ import { PlayButton } from "@/components/PlayButton";
 import { PlayedStatus } from "@/components/PlayedStatus";
 import { SimilarItems } from "@/components/SimilarItems";
 import { LibraryIssueButton } from "@/components/seerr/LibraryIssueButton";
+import { LibraryPendingRequest } from "@/components/seerr/SeerrPendingRequest";
 import { CurrentSeries } from "@/components/series/CurrentSeries";
 import { SeasonEpisodesCarousel } from "@/components/series/SeasonEpisodesCarousel";
 import { SyncPlayButton } from "@/components/syncplay/SyncPlayButton";
@@ -322,14 +323,19 @@ const ItemContentMobile: React.FC<ItemContentProps> = ({
                     colors={itemColors}
                   />
                 )}
-                {/* Last, as on the Seerr page: it opens a sheet of its own
-                    rather than playing anything. */}
-                <LibraryIssueButton item={item} leadingGap={12} />
+                {/* Last: it opens a sheet of its own rather than playing
+                    anything. */}
+                <LibraryIssueButton item={item} style={{ marginLeft: 12 }} />
               </View>
             ) : (
               <Text className='mb-2 text-neutral-400'>
                 {t("player.unsupported_item_type")}
               </Text>
+            )}
+            {/* A Seerr card opens a movie the library holds here, not on
+                Seerr's page: a 4K request can still wait for it. */}
+            {item.Type === "Movie" && !isOffline && (
+              <LibraryPendingRequest item={item} className='mt-2 mb-2' />
             )}
           </View>
           {item.Type === "Episode" && (
