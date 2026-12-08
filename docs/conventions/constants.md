@@ -78,6 +78,9 @@ networking). Do not let `Values.ts` become the place where everything lands.
   part of the change you are already making.
 - Platform branches are fine inside a constant (`TAB_HEIGHT` does it) as long as callers
   stay unaware.
+- A threshold only native code reads stays in that native file, named and commented next to
+  its siblings (`surfaceDragEdgeInset`, `TVRemotePanGate.deadZonePoints`): in `constants/`
+  it would have no reader.
 
 ## When you touch a file that still has magic literals
 
