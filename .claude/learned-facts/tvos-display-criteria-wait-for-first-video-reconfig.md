@@ -44,8 +44,6 @@ A sample, not a survey (five synthetic clips, one run each):
 - Probed with desktop mpv 0.42 and software decode on 3 s test patterns, through a Lua
   script that runs after the event was posted. The app reads on the mpv queue after the
   event too, so it races the first decode the same way. Not observed on an Apple TV.
-- iOS already reads `video-params/h` at `VIDEO_RECONFIG` on device (`updateDeinterlace`),
-  so reconfig is the proven moment for complete params.
 
 ## What is asked for once the range is known
 

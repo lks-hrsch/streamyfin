@@ -74,6 +74,9 @@ export const useTVSeerrMissingSeasons = (
   ]);
 
   return {
+    // For the decision on a request that waits (TVSeerrPendingRequest),
+    // whatever the library holds.
+    details,
     seasons,
     offersRequest,
     requestSeasons,

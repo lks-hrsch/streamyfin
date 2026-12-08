@@ -5,6 +5,7 @@ import io
 import json
 import os
 from pathlib import Path
+import re
 from subprocess import CompletedProcess
 from tempfile import TemporaryDirectory
 import unittest
@@ -67,6 +68,16 @@ def setup_api(path, method="GET", data=None, token=None, device_id=None):
     if path == "/Library/Refresh" or path.startswith("/Users/") and path.endswith("/Policy"):
         return None
     raise AssertionError(path)
+
+
+class ComposeImagesTest(unittest.TestCase):
+    # A tag can be moved to other contents; only a digest names the image the bench was checked against.
+    def test_every_image_is_pinned_by_digest(self):
+        compose = (setup.ROOT / "compose.yml").read_text()
+        images = re.findall(r"^\s*image:\s*(\S+)", compose, re.MULTILINE)
+        self.assertTrue(images)
+        for image in images:
+            self.assertRegex(image, r"@sha256:[0-9a-f]{64}$")
 
 
 class IdentityTest(unittest.TestCase):
@@ -298,11 +309,31 @@ class MaestroEnvTest(unittest.TestCase):
                 "url": "http://127.0.0.1:18117", "password": "pw",
                 "host": {"name": "syncplay-host"}, "guest": {"name": "syncplay-guest"},
             }))
-            with mock.patch.object(setup, "STATE", state):
+            with mock.patch.object(setup, "STATE", state), \
+                    mock.patch.object(setup, "ENV_FILE", state / ".env"), \
+                    mock.patch.dict(os.environ, {}, clear=True):
                 env = maestro_env.maestro_env()
         self.assertEqual(env["SERVER_URL"], "http://127.0.0.1:18117")
         self.assertEqual(env["ANDROID_SERVER_URL"], "http://10.0.2.2:18117")
+        self.assertEqual(env["SEERR_URL"], "http://127.0.0.1:15055")
+        self.assertEqual(env["ANDROID_SEERR_URL"], "http://10.0.2.2:15055")
         self.assertEqual((env["USERNAME"], env["GUEST_USERNAME"], env["PASSWORD"]), ("syncplay-host", "syncplay-guest", "pw"))
+
+    def test_reads_seerr_port_from_this_instances_identity(self):
+        with TemporaryDirectory() as directory:
+            state = Path(directory)
+            (state / "credentials.json").write_text(json.dumps({
+                "url": "http://127.0.0.1:18117", "password": "pw",
+                "host": {"name": "syncplay-host"}, "guest": {"name": "syncplay-guest"},
+            }))
+            env_file = state / ".env"
+            env_file.write_text("SYNCPLAY_SEERR_PORT=15246\n")
+            with mock.patch.object(setup, "STATE", state), \
+                    mock.patch.object(setup, "ENV_FILE", env_file), \
+                    mock.patch.dict(os.environ, {}, clear=True):
+                env = maestro_env.maestro_env()
+        self.assertEqual(env["SEERR_URL"], "http://127.0.0.1:15246")
+        self.assertEqual(env["ANDROID_SEERR_URL"], "http://10.0.2.2:15246")
 
 
 if __name__ == "__main__":
