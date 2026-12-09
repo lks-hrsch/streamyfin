@@ -11,6 +11,7 @@ import { Loader } from "@/components/Loader";
 import { MusicArtistCard } from "@/components/music/MusicArtistCard";
 import { useMusicLibraryId } from "@/components/music/MusicLibraryContext";
 import { apiAtom, userAtom } from "@/providers/JellyfinProvider";
+import { refreshControlIfSupported } from "@/utils/refreshControl";
 
 // Web uses Limit=100
 const ITEMS_PER_PAGE = 100;
@@ -127,15 +128,15 @@ export default function ArtistsScreen() {
           paddingTop: 8,
           paddingHorizontal: 16,
         }}
-        refreshControl={
+        refreshControl={refreshControlIfSupported(
           <RefreshControl
             refreshing={false}
             onRefresh={() => {
               refetch();
             }}
             tintColor='#9334E9'
-          />
-        }
+          />,
+        )}
         onEndReached={handleEndReached}
         onEndReachedThreshold={0.5}
         renderItem={({ item }) => <MusicArtistCard artist={item} />}

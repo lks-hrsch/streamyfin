@@ -11,6 +11,7 @@ import { Loader } from "@/components/Loader";
 import { MusicAlbumRowCard } from "@/components/music/MusicAlbumRowCard";
 import { useMusicLibraryId } from "@/components/music/MusicLibraryContext";
 import { apiAtom, userAtom } from "@/providers/JellyfinProvider";
+import { refreshControlIfSupported } from "@/utils/refreshControl";
 
 const ITEMS_PER_PAGE = 40;
 
@@ -90,15 +91,15 @@ export default function AlbumsScreen() {
           paddingTop: 8,
           paddingHorizontal: 16,
         }}
-        refreshControl={
+        refreshControl={refreshControlIfSupported(
           <RefreshControl
             refreshing={false}
             onRefresh={() => {
               refetch();
             }}
             tintColor='#9334E9'
-          />
-        }
+          />,
+        )}
         onEndReached={handleEndReached}
         onEndReachedThreshold={0.5}
         renderItem={({ item }) => <MusicAlbumRowCard album={item} />}

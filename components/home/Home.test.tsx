@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, render, screen, waitFor } from "@testing-library/react-native";
 import { getDefaultStore } from "jotai";
 import type { ReactNode } from "react";
+import { Platform } from "react-native";
 import { apiAtom } from "@/providers/JellyfinProvider";
 import { makeItems } from "@/test-utils/baseItems";
 import type { makeApi } from "@/test-utils/jellyfinApi";
@@ -282,6 +283,48 @@ describe("Home (mobile)", () => {
     await flushQueryUpdates();
     expect(mockRefreshPluginSettings).toHaveBeenCalledTimes(1);
   });
+
+  // The Mac build crashed on launch on macOS 15.7.4: UIKit throws when a Mac
+  // idiom app attaches a UIRefreshControl before macOS 27, and Home's scroll
+  // view carried one.
+  it.each([
+    ["15.7.4", 0],
+    ["27.2", 1],
+  ])(
+    "on the Mac on macOS %s mounts %i refresh controls",
+    async (version, expected) => {
+      const originalVersion = Platform.Version;
+      Object.defineProperty(Platform, "isMacCatalyst", {
+        value: true,
+        configurable: true,
+      });
+      Object.defineProperty(Platform, "Version", {
+        value: version,
+        configurable: true,
+      });
+      try {
+        stubServer();
+        await render(<Home />, { wrapper: QueryWrapper });
+        await screen.findByText("Resume 0");
+
+        const withRefreshControl = screen.container.queryAll(
+          (node) =>
+            node.type === "RCTScrollView" && Boolean(node.props.refreshControl),
+        );
+        expect(withRefreshControl).toHaveLength(expected);
+        await flushQueryUpdates();
+      } finally {
+        Object.defineProperty(Platform, "isMacCatalyst", {
+          value: false,
+          configurable: true,
+        });
+        Object.defineProperty(Platform, "Version", {
+          value: originalVersion,
+          configurable: true,
+        });
+      }
+    },
+  );
 
   it("does not re-render Home when an already-loaded high-priority section refetches", async () => {
     let section0Requests = 0;

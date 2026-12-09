@@ -50,6 +50,7 @@ import { fetchCustomHomeSection } from "@/utils/customHomeSection";
 import { eventBus } from "@/utils/eventBus";
 import { recentlyAddedSeeAllParams } from "@/utils/library/seeAll";
 import { storage } from "@/utils/mmkv";
+import { refreshControlIfSupported } from "@/utils/refreshControl";
 
 // Conditionally load TV version
 const HomeTV = Platform.isTV ? require("./Home.tv").Home : null;
@@ -566,14 +567,14 @@ const HomeMobile = () => {
       ref={scrollRef}
       nestedScrollEnabled
       contentInsetAdjustmentBehavior='automatic'
-      refreshControl={
+      refreshControl={refreshControlIfSupported(
         <RefreshControl
           refreshing={loading}
           onRefresh={refetch}
           tintColor='white'
           colors={["white"]}
-        />
-      }
+        />,
+      )}
       contentContainerStyle={{
         paddingLeft: insets.left,
         paddingRight: insets.right,
