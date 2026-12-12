@@ -118,23 +118,43 @@ describe("iOS audio session", () => {
   // AVPlayer pauses when the headphones go away, mpv does not: the video went
   // on from the speaker (#442).
   test("the video pauses when the output device goes away", () => {
-    expect(engineSource).toMatch(
-      /addObserver\(\s*self, selector: #selector\(handleAudioRouteChange\),\s*name: AVAudioSession\.routeChangeNotification/,
-    );
-
     const handler = section(
       engineSource,
       "private func handleAudioRouteChange(",
       "\n\t}\n",
     );
-    expect(handler).toContain(".oldDeviceUnavailable");
-    // Through the delegate, so SyncPlay and the view model own the pause as
-    // they do for a user's. The notification's thread is not promised, and
-    // the session is not read: the reason is in the notification itself.
-    expect(handler).toMatch(
-      /DispatchQueue\.main\.async[\s\S]*requestPlaying\(false\)/,
+
+    expect(engineSource).toMatch(
+      /addObserver\(\s*self, selector: #selector\(handleAudioRouteChange\),\s*name: AVAudioSession\.routeChangeNotification/,
     );
+    expect(handler).toContain(".oldDeviceUnavailable");
+    // The engine's own pause, as the interruption handler uses: under SyncPlay
+    // the view model turns an unrequested pause into the group's, while a
+    // requested one only waits for the server and is lost with its socket
+    // down. The notification's thread is not promised, and the session is not
+    // read: the reason is in the notification itself.
+    expect(handler).toMatch(/DispatchQueue\.main\.async[\s\S]*self\.pause\(\)/);
+    expect(handler).not.toContain("requestPlaying");
     expect(handler).not.toContain("AVAudioSession.sharedInstance");
+    // No pause after a shutdown, none for the silent subtitle preview, and
+    // none that tells a SyncPlay group about a video that was already paused.
+    expect(handler).toContain("isShutDown");
+    expect(handler).toContain("backgroundPlayback");
+    expect(handler).toContain("intendedPlayState");
+  });
+
+  // What the route reason means on an Apple TV (an HDMI resync) has not been
+  // seen on a device, so the observer stays on the platforms it was built for.
+  test("only iOS observes the route", () => {
+    const withinIosBlock = (anchor: string) =>
+      new RegExp(`#if os\\(iOS\\)(?:(?!#endif)[\\s\\S])*${anchor}`);
+
+    expect(engineSource).toMatch(
+      withinIosBlock("#selector\\(handleAudioRouteChange\\)"),
+    );
+    expect(engineSource).toMatch(
+      withinIosBlock("func handleAudioRouteChange\\("),
+    );
   });
 
   test("the route log reads the session off the main thread", () => {

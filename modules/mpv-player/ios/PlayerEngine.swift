@@ -77,14 +77,13 @@ final class MPVPlayerEngine: NSObject, PlayerEngine {
 			self, selector: #selector(handleAudioSessionInterruption),
 			name: AVAudioSession.interruptionNotification, object: nil)
 
-		NotificationCenter.default.addObserver(
-			self, selector: #selector(handleAudioRouteChange),
-			name: AVAudioSession.routeChangeNotification, object: nil)
-
 		#if os(iOS)
 		NotificationCenter.default.addObserver(
 			self, selector: #selector(handleDidBecomeActive),
 			name: UIApplication.didBecomeActiveNotification, object: nil)
+		NotificationCenter.default.addObserver(
+			self, selector: #selector(handleAudioRouteChange),
+			name: AVAudioSession.routeChangeNotification, object: nil)
 		#endif
 
 		// tvOS has no windowed/minimized state: leaving the app backgrounds it
@@ -187,23 +186,30 @@ final class MPVPlayerEngine: NSObject, PlayerEngine {
 		}
 	}
 
+	#if os(iOS)
 	/// AVPlayer pauses when the headphones go away, mpv plays on from the
 	/// speaker. Only the reason is read: the session's own getters block on
 	/// the audio server, and this notification's thread is not promised. The
 	/// subtitle preview (no background playback) is a silent clip and stays out.
+	/// iOS only: what the reason means on an Apple TV (an HDMI resync) is not
+	/// known.
 	@objc private func handleAudioRouteChange(_ notification: Notification) {
 		guard let value = notification.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt,
 			  AVAudioSession.RouteChangeReason(rawValue: value) == .oldDeviceUnavailable else {
 			return
 		}
-		// Through the delegate, as a user's pause is, so SyncPlay and the
-		// view model keep owning it.
+		// The engine's own pause, like the interruption's: under SyncPlay the
+		// view model turns a pause nobody requested into the group's (see
+		// didChangePause). requestPlaying(false) would only ask the group, and
+		// the speaker would play on until the server answers, or with its socket
+		// down for good.
 		DispatchQueue.main.async { [weak self] in
 			guard let self, !self.isShutDown, self.backgroundPlayback, self.intendedPlayState else { return }
 			print("[MPV] Output device went away - pausing video")
-			self.requestPlaying(false)
+			self.pause()
 		}
 	}
+	#endif
 
 	private func setupRemoteCommands() {
 		guard backgroundPlayback else { return }
