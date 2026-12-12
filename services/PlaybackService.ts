@@ -1,3 +1,4 @@
+import { Platform } from "react-native";
 import TrackPlayer, { Event } from "react-native-track-player";
 import {
   applyMusicNormalization,
@@ -6,15 +7,17 @@ import {
 import { isVideoSessionOpen } from "@/utils/videoSession";
 
 export const PlaybackService = async () => {
-  // The command center is shared with the video player, so a headset press
-  // during a video lands here too. A paused queue would start beside the
-  // video, and a playing one would be paused instead of it (#442).
+  // iOS: the command center is shared with the video player, so a headset
+  // press during a video lands here too. A paused queue would start beside the
+  // video, and a playing one would be paused along with it (#442). Android's
+  // notification buttons are the music session's own and the video has a
+  // session of its own there, so a press that arrives is meant for the music.
   TrackPlayer.addEventListener(Event.RemotePlay, () => {
-    if (!isVideoSessionOpen()) TrackPlayer.play();
+    if (Platform.OS !== "ios" || !isVideoSessionOpen()) TrackPlayer.play();
   });
 
   TrackPlayer.addEventListener(Event.RemotePause, () => {
-    if (!isVideoSessionOpen()) TrackPlayer.pause();
+    if (Platform.OS !== "ios" || !isVideoSessionOpen()) TrackPlayer.pause();
   });
 
   TrackPlayer.addEventListener(Event.RemoteNext, () =>
