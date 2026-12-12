@@ -115,6 +115,28 @@ describe("iOS audio session", () => {
     );
   });
 
+  // AVPlayer pauses when the headphones go away, mpv does not: the video went
+  // on from the speaker (#442).
+  test("the video pauses when the output device goes away", () => {
+    expect(engineSource).toMatch(
+      /addObserver\(\s*self, selector: #selector\(handleAudioRouteChange\),\s*name: AVAudioSession\.routeChangeNotification/,
+    );
+
+    const handler = section(
+      engineSource,
+      "private func handleAudioRouteChange(",
+      "\n\t}\n",
+    );
+    expect(handler).toContain(".oldDeviceUnavailable");
+    // Through the delegate, so SyncPlay and the view model own the pause as
+    // they do for a user's. The notification's thread is not promised, and
+    // the session is not read: the reason is in the notification itself.
+    expect(handler).toMatch(
+      /DispatchQueue\.main\.async[\s\S]*requestPlaying\(false\)/,
+    );
+    expect(handler).not.toContain("AVAudioSession.sharedInstance");
+  });
+
   test("the route log reads the session off the main thread", () => {
     const logAudioRoute = section(
       rendererSource,

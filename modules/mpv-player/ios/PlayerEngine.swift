@@ -77,6 +77,10 @@ final class MPVPlayerEngine: NSObject, PlayerEngine {
 			self, selector: #selector(handleAudioSessionInterruption),
 			name: AVAudioSession.interruptionNotification, object: nil)
 
+		NotificationCenter.default.addObserver(
+			self, selector: #selector(handleAudioRouteChange),
+			name: AVAudioSession.routeChangeNotification, object: nil)
+
 		#if os(iOS)
 		NotificationCenter.default.addObserver(
 			self, selector: #selector(handleDidBecomeActive),
@@ -180,6 +184,24 @@ final class MPVPlayerEngine: NSObject, PlayerEngine {
 
 		@unknown default:
 			break
+		}
+	}
+
+	/// AVPlayer pauses when the headphones go away, mpv plays on from the
+	/// speaker. Only the reason is read: the session's own getters block on
+	/// the audio server, and this notification's thread is not promised. The
+	/// subtitle preview (no background playback) is a silent clip and stays out.
+	@objc private func handleAudioRouteChange(_ notification: Notification) {
+		guard let value = notification.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt,
+			  AVAudioSession.RouteChangeReason(rawValue: value) == .oldDeviceUnavailable else {
+			return
+		}
+		// Through the delegate, as a user's pause is, so SyncPlay and the
+		// view model keep owning it.
+		DispatchQueue.main.async { [weak self] in
+			guard let self, !self.isShutDown, self.backgroundPlayback, self.intendedPlayState else { return }
+			print("[MPV] Output device went away - pausing video")
+			self.requestPlaying(false)
 		}
 	}
 
