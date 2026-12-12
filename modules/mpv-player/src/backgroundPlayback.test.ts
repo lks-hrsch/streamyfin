@@ -58,6 +58,11 @@ describe("iOS background playback", () => {
   // same shared commands. Removing every target of a command took them out
   // too, and the music's controls stayed dead after a video closed (#442).
   it("takes back only the remote command targets it added", () => {
+    const add = section(
+      nowPlaying,
+      "private func add(",
+      "func setupRemoteCommands(",
+    );
     const setup = section(
       nowPlaying,
       "func setupRemoteCommands(",
@@ -69,11 +74,14 @@ describe("iOS background playback", () => {
       "// MARK: - State Updates",
     );
 
+    // Every registration keeps its token: with one that does not, cleanup
+    // takes back nothing and the next setup stacks a second set of handlers,
+    // which toggles play and pause twice per press.
+    expect(add).toMatch(/\.append\([\s\S]*addTarget\(/);
     expect(setup).not.toContain(".addTarget");
     expect(cleanup).not.toContain("removeTarget(nil)");
-    expect(cleanup).toContain("removeTarget(target)");
-    // A setup after a cleanup must not stack on tokens already removed.
-    expect(cleanup).toContain("commandTargets.removeAll()");
+    expect(cleanup).toMatch(/removeTarget\(\w+\)/);
+    expect(cleanup).toContain("removeAll()");
   });
 
   it("arms automatic picture in picture only with it", () => {

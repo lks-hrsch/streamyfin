@@ -19,7 +19,9 @@ class MPVNowPlayingManager {
     private var isCommandsSetup = false
     /// What `addTarget` returned for each command, so cleanup takes back only
     /// ours. Other modules (the music player) keep targets on the same shared
-    /// commands, and `removeTarget(nil)` removes theirs too.
+    /// commands, and `removeTarget(nil)` removes theirs too. Main thread, like
+    /// `isCommandsSetup`: setup and cleanup are reached from props, remote
+    /// command handlers, a dismissal and the owning view's deinit.
     private var commandTargets: [(command: MPRemoteCommand, target: Any)] = []
     private var skipForwardSeconds: Double = 15
     private var skipBackwardSeconds: Double = 15
