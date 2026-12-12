@@ -3,11 +3,19 @@ import {
   applyMusicNormalization,
   setMusicNormalizationTrack,
 } from "@/services/MusicNormalization";
+import { isVideoSessionOpen } from "@/utils/videoSession";
 
 export const PlaybackService = async () => {
-  TrackPlayer.addEventListener(Event.RemotePlay, () => TrackPlayer.play());
+  // The command center is shared with the video player, so a headset press
+  // during a video lands here too. A paused queue would start beside the
+  // video, and a playing one would be paused instead of it (#442).
+  TrackPlayer.addEventListener(Event.RemotePlay, () => {
+    if (!isVideoSessionOpen()) TrackPlayer.play();
+  });
 
-  TrackPlayer.addEventListener(Event.RemotePause, () => TrackPlayer.pause());
+  TrackPlayer.addEventListener(Event.RemotePause, () => {
+    if (!isVideoSessionOpen()) TrackPlayer.pause();
+  });
 
   TrackPlayer.addEventListener(Event.RemoteNext, () =>
     TrackPlayer.skipToNext(),
