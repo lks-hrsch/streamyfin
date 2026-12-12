@@ -754,13 +754,17 @@ export const Controls: FC<Props> = ({
   const openSubtitleScale = useCallback(() => setShowSubtitleScale(true), []);
   const closeSubtitleScale = useCallback(() => setShowSubtitleScale(false), []);
 
+  // Off while paused or buffering, as the native chrome's canAutoHide. Off on
+  // iOS: its dropdown is a SwiftUI Menu that reports neither opening nor
+  // closing, and an open one closes when the controls fade (upstream #1966).
+  // Android's opens as a global modal, outside the controls.
   const { handleControlsInteraction } = useControlsTimeout({
     showControls,
     isSliding: isSliding || isRemoteSliding,
     episodeView,
     onHideControls: hideControls,
     timeout: CONTROLS_CONSTANTS.TIMEOUT,
-    disabled: true,
+    disabled: Platform.OS !== "android" || !isPlaying || isBuffering,
   });
 
   const switchOnEpisodeMode = useCallback(() => {

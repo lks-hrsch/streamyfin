@@ -3,7 +3,10 @@ import type {
   MediaSourceInfo,
 } from "@jellyfin/sdk/lib/generated-client/models";
 import { act, render, waitFor } from "@testing-library/react-native";
+import type { ComponentProps } from "react";
+import { Platform } from "react-native";
 import { Controls } from "@/components/video-player/controls/Controls";
+import { CONTROLS_CONSTANTS } from "@/components/video-player/controls/constants";
 import { JotaiQueryWrapper } from "@/test-utils/queryWrapper";
 import { makeSharedValue } from "@/test-utils/reanimated";
 
@@ -176,6 +179,25 @@ const episode = (Id: string): BaseItemDto => ({
   MediaSources: [release(`${Id}-source`)],
 });
 
+const controls = (props: Partial<ComponentProps<typeof Controls>> = {}) => (
+  <Controls
+    item={episode("ep1") as any}
+    mediaSource={release("ep1-source") as any}
+    isPlaying={true}
+    isBuffering={false}
+    showControls={true}
+    setShowControls={() => {}}
+    togglePlay={() => {}}
+    play={() => {}}
+    pause={() => {}}
+    seek={() => {}}
+    progress={makeSharedValue(60_000) as any}
+    isSeeking={makeSharedValue(false) as any}
+    cacheProgress={makeSharedValue(0) as any}
+    {...props}
+  />
+);
+
 const advanceFrom = async (route: Record<string, string>) => {
   mockParams = {
     itemId: "ep1",
@@ -184,24 +206,7 @@ const advanceFrom = async (route: Record<string, string>) => {
     ...route,
   };
   mockHeaderProps = null;
-  await render(
-    <Controls
-      item={episode("ep1") as any}
-      mediaSource={release("ep1-source") as any}
-      isPlaying={true}
-      isBuffering={false}
-      showControls={true}
-      setShowControls={() => {}}
-      togglePlay={() => {}}
-      play={() => {}}
-      pause={() => {}}
-      seek={() => {}}
-      progress={makeSharedValue(60_000) as any}
-      isSeeking={makeSharedValue(false) as any}
-      cacheProgress={makeSharedValue(0) as any}
-    />,
-    { wrapper: JotaiQueryWrapper },
-  );
+  await render(controls(), { wrapper: JotaiQueryWrapper });
   await waitFor(() => expect(mockHeaderProps?.nextItem).toBeTruthy());
   mockSetParams.mockClear();
   await act(async () => {
@@ -364,5 +369,89 @@ describe("Controls, moving to the next episode", () => {
         }),
       );
     });
+  });
+});
+
+// #1922: the controls stayed up until the next tap, because Controls handed the
+// timer `disabled: true`. The timer follows the native chrome's canAutoHide:
+// it runs only while playing, and not while buffering.
+describe("Controls, hiding on their own", () => {
+  const setShowControls = jest.fn();
+  const hidden = () => expect(setShowControls).toHaveBeenCalledWith(false);
+  const kept = () => expect(setShowControls).not.toHaveBeenCalledWith(false);
+  const show = (props: Partial<ComponentProps<typeof Controls>> = {}) =>
+    render(controls({ setShowControls, ...props }), {
+      wrapper: JotaiQueryWrapper,
+    });
+  const wait = (ms: number) =>
+    act(async () => {
+      jest.advanceTimersByTime(ms);
+    });
+
+  beforeEach(() => jest.useFakeTimers());
+  afterEach(() => {
+    jest.useRealTimers();
+    jest.restoreAllMocks();
+  });
+
+  describe("on Android", () => {
+    beforeEach(() => jest.replaceProperty(Platform, "OS", "android"));
+
+    test("hide after the timeout while playing", async () => {
+      await show();
+
+      await wait(CONTROLS_CONSTANTS.TIMEOUT);
+
+      hidden();
+    });
+
+    test("stay up until the timeout is over", async () => {
+      await show();
+
+      await wait(CONTROLS_CONSTANTS.TIMEOUT - 1);
+
+      kept();
+    });
+
+    test("stay up while paused", async () => {
+      await show({ isPlaying: false });
+
+      await wait(CONTROLS_CONSTANTS.TIMEOUT * 5);
+
+      kept();
+    });
+
+    test("stay up while buffering", async () => {
+      await show({ isBuffering: true });
+
+      await wait(CONTROLS_CONSTANTS.TIMEOUT * 5);
+
+      kept();
+    });
+
+    // Paused for a minute, then resumed: the timeout counts from the resume.
+    test("hide a timeout after playback resumes", async () => {
+      const screen = await show({ isPlaying: false });
+      await wait(CONTROLS_CONSTANTS.TIMEOUT * 5);
+
+      await screen.rerender(controls({ setShowControls }));
+      await wait(CONTROLS_CONSTANTS.TIMEOUT - 1);
+      kept();
+      await wait(1);
+
+      hidden();
+    });
+  });
+
+  // The iOS dropdown is a SwiftUI Menu that reports neither opening nor
+  // closing, and an open one closes when the controls fade (upstream #1966),
+  // so there is nothing to hold the timer on. Pinned until it has a signal.
+  test("stay up on iOS, whose open menu closes with them", async () => {
+    jest.replaceProperty(Platform, "OS", "ios");
+    await show();
+
+    await wait(CONTROLS_CONSTANTS.TIMEOUT * 5);
+
+    kept();
   });
 });
