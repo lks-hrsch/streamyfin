@@ -42,6 +42,9 @@ export const SEERR_BACKDROP_SIZE = Platform.isTV
   ? "w1920_and_h800_multi_faces"
   : "w1000_and_h450_multi_faces";
 
+/** A horizontal poster card is the portrait one turned on its side: 15 wide for 10 tall. */
+export const SEERR_BACKDROP_ASPECT_RATIO = 15 / 10;
+
 /**
  * The TMDB size of a request card's backdrop, drawn under a fade 320 points wide on a phone and 640
  * on a TV: a face-aware crop 710 pixels wide, wider than the 640 Seerr's resizer sent. It weighs

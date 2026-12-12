@@ -10,6 +10,7 @@ import {
 } from "react-native";
 import { toast } from "sonner-native";
 import { Text } from "@/components/common/Text";
+import { POSTER_ASPECT_RATIO } from "@/constants/Values";
 import useRouter from "@/hooks/useAppRouter";
 import { useNetworkAwareQueryClient } from "@/hooks/useNetworkAwareQueryClient";
 import { useDownload } from "@/providers/DownloadProvider";
@@ -19,6 +20,11 @@ import { JobStatus } from "@/providers/Downloads/types";
 import { estimateTranscodeSize } from "@/utils/downloadSize";
 import { storage } from "@/utils/mmkv";
 import { formatTimeString } from "@/utils/time";
+
+// Width and ratio both come from style, not classes: the ratio needs a definite
+// width to give a height, and release builds have been seen to drop classes
+// (#2125) or keep one empty (#2253), which left the cover to size the box.
+const THUMBNAIL_WIDTH = 56;
 
 const bytesToMB = (bytes: number) => {
   return bytes / 1024 / 1024;
@@ -168,7 +174,14 @@ export const DownloadCard = ({ process, ...props }: DownloadCardProps) => {
       <View className='px-3 py-1.5 flex flex-col w-full'>
         <View className='flex flex-row items-center w-full'>
           {base64Image && (
-            <View className='w-14 aspect-[10/15] rounded-lg overflow-hidden mr-4'>
+            <View
+              testID='download-thumbnail'
+              className='rounded-lg overflow-hidden mr-4'
+              style={{
+                width: THUMBNAIL_WIDTH,
+                aspectRatio: POSTER_ASPECT_RATIO,
+              }}
+            >
               <Image
                 source={{
                   uri: `data:image/jpeg;base64,${base64Image}`,
