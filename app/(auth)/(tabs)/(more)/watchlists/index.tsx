@@ -16,6 +16,7 @@ import {
   useWatchlistsQuery,
 } from "@/hooks/useWatchlists";
 import { userAtom } from "@/providers/JellyfinProvider";
+import { refreshControlIfSupported } from "@/utils/refreshControl";
 import type { StreamystatsWatchlist } from "@/utils/streamystats/types";
 
 interface WatchlistCardProps {
@@ -283,9 +284,9 @@ export default function WatchlistsScreen() {
         paddingLeft: insets.left,
         paddingRight: insets.right,
       }}
-      refreshControl={
-        <RefreshControl refreshing={refreshing} onRefresh={handleRefresh} />
-      }
+      refreshControl={refreshControlIfSupported(
+        <RefreshControl refreshing={refreshing} onRefresh={handleRefresh} />,
+      )}
       renderItem={({ item }) => {
         if (item.type === "header") {
           return (

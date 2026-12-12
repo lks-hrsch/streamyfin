@@ -18,6 +18,7 @@ import { PlaylistPickerSheet } from "@/components/music/PlaylistPickerSheet";
 import { TrackOptionsSheet } from "@/components/music/TrackOptionsSheet";
 import { apiAtom, userAtom } from "@/providers/JellyfinProvider";
 import { writeDebugLog } from "@/utils/log";
+import { refreshControlIfSupported } from "@/utils/refreshControl";
 
 export default function SuggestionsScreen() {
   const libraryId = useMusicLibraryId();
@@ -261,13 +262,13 @@ export default function SuggestionsScreen() {
           paddingBottom: insets.bottom + 100,
           paddingTop: 16,
         }}
-        refreshControl={
+        refreshControl={refreshControlIfSupported(
           <RefreshControl
             refreshing={false}
             onRefresh={handleRefresh}
             tintColor='#9334E9'
-          />
-        }
+          />,
+        )}
         renderItem={({ item: section }) => (
           <View className='mb-6'>
             <Text className='text-lg font-bold px-4 mb-3'>{section.title}</Text>

@@ -99,3 +99,10 @@ first; they are not cosmetic:
   `application-identifier` entitlement, so `expo-secure-store` fails with "A required
   entitlement is not present" (stored passwords, the Seerr sign-in fallback). A build signed
   with a provisioning profile (TestFlight) carries it.
+- **No RefreshControl before macOS 27.** UIKit only supports UIRefreshControl (and
+  UIStepper) in the Mac idiom since its June 2026 updates. On an older macOS, attaching one
+  (`RefreshControl` → `RCTPullToRefreshViewComponentView _attach` → `setRefreshControl:`)
+  throws from `_throwForUnsupportedMacIdiomBehaviorWithReason:` and the app ends: the
+  TestFlight build crashed on launch on macOS 15.7.4 as soon as Home mounted. A build on
+  macOS 27 never shows it. Every `refreshControl` goes through `refreshControlIfSupported`
+  (`utils/refreshControl.ts`), which leaves it out on the Mac below macOS 27.

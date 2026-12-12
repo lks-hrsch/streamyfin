@@ -21,6 +21,7 @@ import {
   PlaylistSortSheet,
 } from "@/components/music/PlaylistSortSheet";
 import { apiAtom, userAtom } from "@/providers/JellyfinProvider";
+import { refreshControlIfSupported } from "@/utils/refreshControl";
 
 const ITEMS_PER_PAGE = 40;
 
@@ -173,15 +174,15 @@ export default function PlaylistsScreen() {
           paddingTop: 8,
           paddingHorizontal: 16,
         }}
-        refreshControl={
+        refreshControl={refreshControlIfSupported(
           <RefreshControl
             refreshing={false}
             onRefresh={() => {
               refetch();
             }}
             tintColor='#9334E9'
-          />
-        }
+          />,
+        )}
         onEndReached={handleEndReached}
         onEndReachedThreshold={0.5}
         ListHeaderComponent={

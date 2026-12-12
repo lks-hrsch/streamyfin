@@ -62,6 +62,7 @@ import { eventBus } from "@/utils/eventBus";
 import { getItemImageUrl } from "@/utils/jellyfin/image/getItemImageUrl";
 import { searchPeople, searchStudios } from "@/utils/jellyfin/search";
 import { logAndCaptureError } from "@/utils/log";
+import { refreshControlIfSupported } from "@/utils/refreshControl";
 import { withSeerrMatches } from "@/utils/seerr/librarySearch";
 import { isSeerrQuery } from "@/utils/seerr/queries";
 import { loadDiscoverSliders } from "@/utils/seerr/sliders";
@@ -787,9 +788,9 @@ export default function SearchPage() {
     <ScrollView
       keyboardDismissMode='on-drag'
       contentInsetAdjustmentBehavior='automatic'
-      refreshControl={
-        <RefreshControl refreshing={refreshing} onRefresh={refresh} />
-      }
+      refreshControl={refreshControlIfSupported(
+        <RefreshControl refreshing={refreshing} onRefresh={refresh} />,
+      )}
       contentContainerStyle={{
         paddingLeft: insets.left,
         paddingRight: insets.right,
