@@ -54,6 +54,28 @@ describe("iOS background playback", () => {
     ).toContain("guard backgroundPlayback else { return }");
   });
 
+  // react-native-track-player keeps its lock screen and headset targets on the
+  // same shared commands. Removing every target of a command took them out
+  // too, and the music's controls stayed dead after a video closed (#442).
+  it("takes back only the remote command targets it added", () => {
+    const setup = section(
+      nowPlaying,
+      "func setupRemoteCommands(",
+      "func cleanupRemoteCommands()",
+    );
+    const cleanup = section(
+      nowPlaying,
+      "func cleanupRemoteCommands()",
+      "// MARK: - State Updates",
+    );
+
+    expect(setup).not.toContain(".addTarget");
+    expect(cleanup).not.toContain("removeTarget(nil)");
+    expect(cleanup).toContain("removeTarget(target)");
+    // A setup after a cleanup must not stack on tokens already removed.
+    expect(cleanup).toContain("commandTargets.removeAll()");
+  });
+
   it("arms automatic picture in picture only with it", () => {
     expect(
       section(
