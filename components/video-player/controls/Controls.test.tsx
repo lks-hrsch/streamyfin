@@ -14,6 +14,9 @@ let mockParams: Record<string, string> = {};
 const mockSetParams = jest.fn();
 let mockNextItem: BaseItemDto | null = null;
 let mockHeaderProps: any = null;
+let mockGestureProps: any = null;
+let mockSubtitleScaleProps: any = null;
+const mockHaptic = jest.fn();
 let mockOffline = true;
 let mockDownloadedItem: {
   userData: {
@@ -97,6 +100,21 @@ jest.mock("@/components/video-player/controls/HeaderControls", () => ({
     return null;
   },
 }));
+// Same, for the tap that shows and hides the controls.
+jest.mock("@/components/video-player/controls/GestureOverlay", () => ({
+  GestureOverlay: (props: any) => {
+    mockGestureProps = props;
+    return null;
+  },
+}));
+// And for the Android subtitle scale's background, which also hides them.
+jest.mock("@/components/video-player/controls/dropdown/DropdownView", () => ({
+  AndroidSubtitleScaleOverlay: (props: any) => {
+    mockSubtitleScaleProps = props;
+    return null;
+  },
+}));
+jest.mock("@/hooks/useHaptic", () => ({ useHaptic: () => mockHaptic }));
 // Same doubles as Controls.perf-test.tsx.
 jest.mock(
   "expo-key-event",
@@ -390,6 +408,7 @@ describe("Controls, hiding on their own", () => {
 
   beforeEach(() => jest.useFakeTimers());
   afterEach(() => {
+    jest.clearAllTimers();
     jest.useRealTimers();
     jest.restoreAllMocks();
   });
@@ -429,7 +448,27 @@ describe("Controls, hiding on their own", () => {
       kept();
     });
 
-    // Paused for a minute, then resumed: the timeout counts from the resume.
+    // The pause lands inside a countdown that is already running.
+    test("stay up when playback pauses mid-countdown", async () => {
+      const screen = await show();
+      await wait(CONTROLS_CONSTANTS.TIMEOUT - 1);
+
+      await screen.rerender(controls({ setShowControls, isPlaying: false }));
+      await wait(CONTROLS_CONSTANTS.TIMEOUT * 5);
+
+      kept();
+    });
+
+    test("hide without a haptic tick: nobody touched the phone", async () => {
+      await show();
+
+      await wait(CONTROLS_CONSTANTS.TIMEOUT);
+
+      hidden();
+      expect(mockHaptic).not.toHaveBeenCalled();
+    });
+
+    // Paused for a while, then resumed: the timeout counts from the resume.
     test("hide a timeout after playback resumes", async () => {
       const screen = await show({ isPlaying: false });
       await wait(CONTROLS_CONSTANTS.TIMEOUT * 5);
@@ -440,6 +479,38 @@ describe("Controls, hiding on their own", () => {
       await wait(1);
 
       hidden();
+    });
+  });
+
+  // The haptic tick answers the viewer's touch: the tap on the picture, and the
+  // tap behind the Android subtitle scale. The hide above does not tick.
+  describe("on a tap", () => {
+    test("show them with a haptic tick", async () => {
+      await show({ showControls: false });
+
+      await act(async () => mockGestureProps.onToggleControls());
+
+      expect(setShowControls).toHaveBeenCalledWith(true);
+      expect(mockHaptic).toHaveBeenCalledTimes(1);
+    });
+
+    test("hide them with a haptic tick", async () => {
+      await show();
+
+      await act(async () => mockGestureProps.onToggleControls());
+
+      expect(setShowControls).toHaveBeenCalledWith(false);
+      expect(mockHaptic).toHaveBeenCalledTimes(1);
+    });
+
+    test("hide them with a haptic tick from behind the subtitle scale", async () => {
+      jest.replaceProperty(Platform, "OS", "android");
+      await show();
+
+      await act(async () => mockSubtitleScaleProps.onBackgroundPress());
+
+      expect(setShowControls).toHaveBeenCalledWith(false);
+      expect(mockHaptic).toHaveBeenCalledTimes(1);
     });
   });
 

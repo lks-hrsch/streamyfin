@@ -62,6 +62,7 @@ let mockPlayerProps: MpvPlayerViewProps | null = null;
 let mockPlayerMounts = 0;
 /** What the page handed the controls: the shared position and its handlers. */
 type ControlsProps = {
+  setShowControls: (shown: boolean) => void;
   progress: { get: () => number; set: (ms: number) => void };
   seek: (ms: number) => void;
   onBitrateChange?: (bitrate: number | undefined) => void;
@@ -88,6 +89,8 @@ const mockAskedBitrates: (number | undefined)[] = [];
 const mockSettings: { defaultBitrate?: { key: string; value?: number } } = {};
 let mockDownloads: Record<string, unknown> = {};
 const mockNoop = () => {};
+/** The light haptic tick every `useHaptic` hands out. */
+const mockHaptic = jest.fn();
 /** The commands the page handed the session socket. */
 let mockSocketCommands: {
   volumeUp?: () => Promise<void>;
@@ -139,7 +142,7 @@ jest.mock("@/hooks/useAppRouter", () => ({
   __esModule: true,
   default: () => mockRouter,
 }));
-jest.mock("@/hooks/useHaptic", () => ({ useHaptic: () => mockNoop }));
+jest.mock("@/hooks/useHaptic", () => ({ useHaptic: () => mockHaptic }));
 jest.mock("@/hooks/useOrientation", () => ({
   useOrientation: () => ({
     lockOrientation: mockNoop,
@@ -904,6 +907,18 @@ describe("direct player stop report", () => {
     } finally {
       mockParams.playbackPosition = String(RESUME_TICKS);
     }
+  });
+
+  // The controls hide themselves a few seconds after a tap (#1922): a tick
+  // with nobody touching the phone. The tap that shows or hides them ticks
+  // from the controls.
+  test("hides the controls without a haptic tick", async () => {
+    await openPlayer();
+    mockHaptic.mockClear();
+
+    await act(async () => mockControlsProps?.setShowControls(false));
+
+    expect(mockHaptic).not.toHaveBeenCalled();
   });
 
   // The synchronous read is a round trip to the audio server on iOS, which

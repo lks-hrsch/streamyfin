@@ -361,7 +361,8 @@ export const Controls: FC<Props> = ({
     } else {
       setShowControls(true);
     }
-  }, [showControls, setShowControls]);
+    lightHapticFeedback();
+  }, [showControls, setShowControls, lightHapticFeedback]);
 
   // Remote control hook
   const {
@@ -751,13 +752,17 @@ export const Controls: FC<Props> = ({
     setShowControls(false);
     setShowAudioSlider(false);
   }, [setShowControls]);
+  // The tick belongs to a touch, so the timer's hideControls has none.
+  const hideControlsByTap = useCallback(() => {
+    hideControls();
+    lightHapticFeedback();
+  }, [hideControls, lightHapticFeedback]);
   const openSubtitleScale = useCallback(() => setShowSubtitleScale(true), []);
   const closeSubtitleScale = useCallback(() => setShowSubtitleScale(false), []);
 
-  // Off while paused or buffering, as the native chrome's canAutoHide. Off on
-  // iOS: its dropdown is a SwiftUI Menu that reports neither opening nor
-  // closing, and an open one closes when the controls fade (upstream #1966).
-  // Android's opens as a global modal, outside the controls.
+  // Not while paused or buffering, as the native chrome. Android only: iOS and
+  // Mac Catalyst's SwiftUI Menu gives no open or close signal, and an open one
+  // closes when the controls fade (upstream #1966).
   const { handleControlsInteraction } = useControlsTimeout({
     showControls,
     isSliding: isSliding || isRemoteSliding,
@@ -808,7 +813,7 @@ export const Controls: FC<Props> = ({
             <AndroidSubtitleScaleOverlay
               visible={showSubtitleScale}
               onClose={closeSubtitleScale}
-              onBackgroundPress={hideControls}
+              onBackgroundPress={hideControlsByTap}
             />
           )}
           {/* Technical Info Overlay - rendered outside animated views to stay visible */}
