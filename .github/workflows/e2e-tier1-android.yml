@@ -124,6 +124,18 @@ jobs:
       - name: 🛠️ Generate project files
         run: bun run prebuild
 
+      - name: 🔥 Match google-services.json to the app id
+        # The committed file is upstream's Firebase project and lists only upstream's package, so a
+        # fork's app.json package has no client in it and processReleaseGoogleServices fails the
+        # build. Prebuild copies it to android/app, which is gitignored: patch that copy, never the
+        # committed file. (app.config.ts's GOOGLE_SERVICES_JSON override cannot do this: app.json's
+        # own android key replaces it.) Tier 1 never reaches Firebase.
+        run: |
+          jq --arg p "$(jq -er .expo.android.package app.json)" \
+            '.client[].client_info.android_client_info.package_name = $p' \
+            android/app/google-services.json > "$RUNNER_TEMP/google-services.json"
+          mv "$RUNNER_TEMP/google-services.json" android/app/google-services.json
+
       - name: 🚀 Build the APK
         env:
           EXPO_TV: 0
