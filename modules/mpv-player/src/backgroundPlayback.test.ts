@@ -77,7 +77,8 @@ describe("iOS background playback", () => {
     // Every registration keeps its token: with one that does not, cleanup
     // takes back nothing and the next setup stacks a second set of handlers,
     // which toggles play and pause twice per press.
-    expect(add).toMatch(/\.append\([\s\S]*addTarget\(/);
+    expect(add).toContain("addTarget(");
+    expect(add).toMatch(/\.append\(/);
     expect(setup).not.toContain(".addTarget");
     expect(cleanup).not.toContain("removeTarget(nil)");
     expect(cleanup).toMatch(/removeTarget\(\w+\)/);

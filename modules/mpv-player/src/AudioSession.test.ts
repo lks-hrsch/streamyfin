@@ -147,7 +147,7 @@ describe("iOS audio session", () => {
   // seen on a device, so the observer stays on the platforms it was built for.
   test("only iOS observes the route", () => {
     const withinIosBlock = (anchor: string) =>
-      new RegExp(`#if os\\(iOS\\)(?:(?!#endif)[\\s\\S])*${anchor}`);
+      new RegExp(`#if os\\(iOS\\)(?:(?!#endif|#else)[\\s\\S])*${anchor}`);
 
     expect(engineSource).toMatch(
       withinIosBlock("#selector\\(handleAudioRouteChange\\)"),
