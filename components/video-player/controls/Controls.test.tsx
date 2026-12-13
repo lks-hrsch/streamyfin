@@ -7,6 +7,7 @@ import type { ComponentProps } from "react";
 import { Platform } from "react-native";
 import { Controls } from "@/components/video-player/controls/Controls";
 import { CONTROLS_CONSTANTS } from "@/components/video-player/controls/constants";
+import { hapticTick } from "@/test-utils/haptic";
 import { JotaiQueryWrapper } from "@/test-utils/queryWrapper";
 import { makeSharedValue } from "@/test-utils/reanimated";
 
@@ -16,7 +17,6 @@ let mockNextItem: BaseItemDto | null = null;
 let mockHeaderProps: any = null;
 let mockGestureProps: any = null;
 let mockSubtitleScaleProps: any = null;
-const mockHaptic = jest.fn();
 let mockOffline = true;
 let mockDownloadedItem: {
   userData: {
@@ -114,7 +114,6 @@ jest.mock("@/components/video-player/controls/dropdown/DropdownView", () => ({
     return null;
   },
 }));
-jest.mock("@/hooks/useHaptic", () => ({ useHaptic: () => mockHaptic }));
 // Same doubles as Controls.perf-test.tsx.
 jest.mock(
   "expo-key-event",
@@ -465,7 +464,7 @@ describe("Controls, hiding on their own", () => {
       await wait(CONTROLS_CONSTANTS.TIMEOUT);
 
       hidden();
-      expect(mockHaptic).not.toHaveBeenCalled();
+      expect(hapticTick).not.toHaveBeenCalled();
     });
 
     // Paused for a while, then resumed: the timeout counts from the resume.
@@ -491,7 +490,7 @@ describe("Controls, hiding on their own", () => {
       await act(async () => mockGestureProps.onToggleControls());
 
       expect(setShowControls).toHaveBeenCalledWith(true);
-      expect(mockHaptic).toHaveBeenCalledTimes(1);
+      expect(hapticTick).toHaveBeenCalledTimes(1);
     });
 
     test("hide them with a haptic tick", async () => {
@@ -500,7 +499,7 @@ describe("Controls, hiding on their own", () => {
       await act(async () => mockGestureProps.onToggleControls());
 
       expect(setShowControls).toHaveBeenCalledWith(false);
-      expect(mockHaptic).toHaveBeenCalledTimes(1);
+      expect(hapticTick).toHaveBeenCalledTimes(1);
     });
 
     test("hide them with a haptic tick from behind the subtitle scale", async () => {
@@ -510,7 +509,7 @@ describe("Controls, hiding on their own", () => {
       await act(async () => mockSubtitleScaleProps.onBackgroundPress());
 
       expect(setShowControls).toHaveBeenCalledWith(false);
-      expect(mockHaptic).toHaveBeenCalledTimes(1);
+      expect(hapticTick).toHaveBeenCalledTimes(1);
     });
   });
 

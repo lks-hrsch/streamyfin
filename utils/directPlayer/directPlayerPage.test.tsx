@@ -4,6 +4,7 @@ import { act, render, screen, waitFor } from "@testing-library/react-native";
 import i18next from "i18next";
 import DirectPlayerPage from "@/app/(auth)/player/direct-player";
 import type { MpvPlayerViewProps } from "@/modules";
+import { hapticTick } from "@/test-utils/haptic";
 import type { makeApi } from "@/test-utils/jellyfinApi";
 import { stubReactNative } from "@/test-utils/reactNative";
 import {
@@ -89,8 +90,6 @@ const mockAskedBitrates: (number | undefined)[] = [];
 const mockSettings: { defaultBitrate?: { key: string; value?: number } } = {};
 let mockDownloads: Record<string, unknown> = {};
 const mockNoop = () => {};
-/** The light haptic tick every `useHaptic` hands out. */
-const mockHaptic = jest.fn();
 /** The commands the page handed the session socket. */
 let mockSocketCommands: {
   volumeUp?: () => Promise<void>;
@@ -142,7 +141,6 @@ jest.mock("@/hooks/useAppRouter", () => ({
   __esModule: true,
   default: () => mockRouter,
 }));
-jest.mock("@/hooks/useHaptic", () => ({ useHaptic: () => mockHaptic }));
 jest.mock("@/hooks/useOrientation", () => ({
   useOrientation: () => ({
     lockOrientation: mockNoop,
@@ -914,11 +912,12 @@ describe("direct player stop report", () => {
   // from the controls.
   test("hides the controls without a haptic tick", async () => {
     await openPlayer();
-    mockHaptic.mockClear();
+    hapticTick.mockClear();
+    expect(mockControlsProps).not.toBeNull();
 
     await act(async () => mockControlsProps?.setShowControls(false));
 
-    expect(mockHaptic).not.toHaveBeenCalled();
+    expect(hapticTick).not.toHaveBeenCalled();
   });
 
   // The synchronous read is a round trip to the audio server on iOS, which
