@@ -397,6 +397,22 @@ describe("e2e-tier1-android.yml", () => {
     });
   });
 
+  describe("the flows' app id", () => {
+    // The flows name upstream's package, so a fork's APK, installed under its
+    // own, is "not installed" to Maestro.
+    test("is app.json's package in the checkout, before the first flow runs", () => {
+      const steps = withoutComments(workflow);
+      const rewrite = steps.indexOf("e2e/suites/cast/flows/*.yml");
+      expect(
+        steps.slice(steps.lastIndexOf("sed -i", rewrite), rewrite),
+      ).toContain("jq -er .expo.android.package app.json");
+      expect(rewrite).toBeGreaterThan(
+        steps.indexOf("bun run build:android:local"),
+      );
+      expect(rewrite).toBeLessThan(steps.indexOf("e2e/bench/maestro.py"));
+    });
+  });
+
   describe("the emulator steps", () => {
     // A hung attempt that runs the job into its timeout cancels the job, and a
     // cancelled job skips the retry and the upload of the evidence.

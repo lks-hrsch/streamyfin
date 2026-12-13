@@ -160,6 +160,13 @@ jobs:
           curl -fsSL https://get.maestro.mobile.dev | bash
           echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
 
+      - name: 🎯 Match the flows to the app id
+        # The flows' appId header names upstream's package; a fork's APK installs under app.json's, and
+        # Maestro stops at "Package ... is not installed". Rewrite this checkout's copies, which the runner
+        # throws away: the committed flows stay upstream's, as the local runs (make, e2e:smoke) expect.
+        run: |
+          sed -i "s/^appId: .*/appId: $(jq -er .expo.android.package app.json)/" e2e/suites/cast/flows/*.yml
+
       - name: 🧰 Enable KVM for the emulator
         # Linux runners expose /dev/kvm to root only; without this the emulator runs unaccelerated and misses its boot timeout.
         run: |
