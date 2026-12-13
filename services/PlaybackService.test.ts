@@ -5,41 +5,44 @@ type Listener = (event?: unknown) => void;
 
 const mockListeners: Record<string, Listener> = {};
 
-// The shared double, plus the one thing this service needs of it: the
-// listeners it registers, to fire the way the headset does.
+// Virtual: the package is installed from git without its built entry point,
+// which Metro never needs and Jest cannot resolve.
 jest.mock(
   "react-native-track-player",
-  () => {
-    const { trackPlayerModule } = jest.requireActual(
-      "@/test-utils/trackPlayer",
-    );
-    return {
-      ...trackPlayerModule,
-      default: {
-        ...trackPlayerModule.default,
-        addEventListener: (event: string, listener: Listener) => {
-          mockListeners[event] = listener;
-          return { remove: () => {} };
-        },
-      },
-      Event: {
-        RemotePlay: "remote-play",
-        RemotePause: "remote-pause",
-        RemoteNext: "remote-next",
-        RemotePrevious: "remote-previous",
-        RemoteSeek: "remote-seek",
-        RemoteStop: "remote-stop",
-        PlaybackActiveTrackChanged: "playback-active-track-changed",
-        PlaybackState: "playback-state",
-      },
-    };
-  },
+  () =>
+    jest
+      .requireActual("@/test-utils/trackPlayer")
+      .listeningTrackPlayerModule(mockListeners),
   { virtual: true },
 );
 
 const TrackPlayer = require("react-native-track-player").default;
-const play = jest.spyOn(TrackPlayer, "play");
-const pause = jest.spyOn(TrackPlayer, "pause");
+
+// Each remote command the service answers, with the player call it makes.
+const commands = [
+  { event: "remote-play", call: jest.spyOn(TrackPlayer, "play") },
+  { event: "remote-pause", call: jest.spyOn(TrackPlayer, "pause") },
+  { event: "remote-next", call: jest.spyOn(TrackPlayer, "skipToNext") },
+  { event: "remote-previous", call: jest.spyOn(TrackPlayer, "skipToPrevious") },
+  {
+    event: "remote-seek",
+    payload: { position: 42 },
+    call: jest.spyOn(TrackPlayer, "seekTo"),
+  },
+  { event: "remote-stop", call: jest.spyOn(TrackPlayer, "reset") },
+];
+
+const allEvents = commands.map(({ event }) => event);
+
+const pressEverything = () => {
+  for (const { event, payload } of commands) mockListeners[event](payload);
+};
+
+/** The commands that made it to the player. */
+const reachedPlayer = () =>
+  commands
+    .filter(({ call }) => call.mock.calls.length > 0)
+    .map(({ event }) => event);
 
 let leaveVideo: (() => void) | undefined;
 
@@ -55,49 +58,45 @@ afterEach(() => {
   leaveVideo = undefined;
 });
 
-// The command center is shared: a headset press during a video also reaches
-// the music player's targets (#442). With a paused queue loaded, the press
-// that paused the video resumed the music beside it.
-describe("headset buttons on iOS", () => {
-  test("play and pause drive the music while no video is open", () => {
-    mockListeners["remote-play"]();
-    mockListeners["remote-pause"]();
+// The command center is shared: a headset press or a lock screen scrub during
+// a video also reaches the music player's targets (#442). With a paused queue
+// loaded, the press that paused the video resumed the music beside it, and the
+// scrub moved the song to the video's position.
+describe("remote commands on iOS", () => {
+  test("drive the music while no video is open", () => {
+    pressEverything();
 
-    expect(play).toHaveBeenCalledTimes(1);
-    expect(pause).toHaveBeenCalledTimes(1);
+    expect(reachedPlayer()).toEqual(allEvents);
+    expect(TrackPlayer.seekTo).toHaveBeenCalledWith(42);
   });
 
-  test("play and pause leave the music alone while a video is open", () => {
+  test("leave the music alone while a video is open", () => {
     leaveVideo = enterVideoSession();
 
-    mockListeners["remote-play"]();
-    mockListeners["remote-pause"]();
+    pressEverything();
 
-    expect(play).not.toHaveBeenCalled();
-    expect(pause).not.toHaveBeenCalled();
+    expect(reachedPlayer()).toEqual([]);
   });
 
   test("drive the music again once the video is closed", () => {
     enterVideoSession()();
 
-    mockListeners["remote-play"]();
+    pressEverything();
 
-    expect(play).toHaveBeenCalledTimes(1);
+    expect(reachedPlayer()).toEqual(allEvents);
   });
 });
 
 // Android's notification buttons are the music session's own, and a video has
 // a session of its own there, so a press that reaches this service was meant
 // for the music.
-describe("notification buttons on Android", () => {
-  test("play and pause still drive the music while a video is open", () => {
+describe("remote commands on Android", () => {
+  test("drive the music while a video is open", () => {
     stubReactNative({ OS: "android" });
     leaveVideo = enterVideoSession();
 
-    mockListeners["remote-play"]();
-    mockListeners["remote-pause"]();
+    pressEverything();
 
-    expect(play).toHaveBeenCalledTimes(1);
-    expect(pause).toHaveBeenCalledTimes(1);
+    expect(reachedPlayer()).toEqual(allEvents);
   });
 });
