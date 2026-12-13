@@ -221,8 +221,14 @@ export const Controls: FC<Props> = ({
     );
   }, [showControls, controlsOpacity, headerTranslateY, bottomTranslateY]);
 
+  // The overlay ends a hold when the end handler it holds is replaced, and
+  // that one depends on showControls: this state stays out of both handlers'
+  // deps, and holds the auto-hide instead of letting it flip showControls.
+  const [holdingSpeed, setHoldingSpeed] = useState(false);
+
   // Dim the controls while a speed boost is held so the video stays readable
   const handleHoldSpeedStart = useCallback(() => {
+    setHoldingSpeed(true);
     if (showControls) {
       controlsOpacity.value = withTiming(
         CONTROLS_CONSTANTS.HOLD_SPEED_DIM_OPACITY,
@@ -233,6 +239,7 @@ export const Controls: FC<Props> = ({
   }, [showControls, controlsOpacity, onHoldSpeedStart]);
 
   const handleHoldSpeedEnd = useCallback(() => {
+    setHoldingSpeed(false);
     if (showControls) {
       controlsOpacity.value = withTiming(1, HOLD_SPEED_DIM_CONFIG);
     }
@@ -760,16 +767,17 @@ export const Controls: FC<Props> = ({
   const openSubtitleScale = useCallback(() => setShowSubtitleScale(true), []);
   const closeSubtitleScale = useCallback(() => setShowSubtitleScale(false), []);
 
-  // Not while paused or buffering, as the native chrome. Android only: iOS and
+  // Not while paused, buffering or holding a speed boost. Android only: iOS and
   // Mac Catalyst's SwiftUI Menu gives no open or close signal, and an open one
-  // closes when the controls fade (upstream #1966).
+  // closes when the controls fade (upstream PR 1966).
   const { handleControlsInteraction } = useControlsTimeout({
     showControls,
     isSliding: isSliding || isRemoteSliding,
     episodeView,
     onHideControls: hideControls,
     timeout: CONTROLS_CONSTANTS.TIMEOUT,
-    disabled: Platform.OS !== "android" || !isPlaying || isBuffering,
+    disabled:
+      Platform.OS !== "android" || !isPlaying || isBuffering || holdingSpeed,
   });
 
   const switchOnEpisodeMode = useCallback(() => {
@@ -784,10 +792,12 @@ export const Controls: FC<Props> = ({
       style={styles.controlsContainer}
       pointerEvents='box-none'
       // Any touch on the player counts as "still watching": the idle half of
-      // the prompt's rule. The capture phase sees every touch before a child
-      // claims it, and returning false leaves the touch to that child.
+      // the prompt's rule, and as a reason to keep the controls up. The capture
+      // phase sees every touch before a child claims it, and returning false
+      // leaves the touch to that child.
       onStartShouldSetResponderCapture={() => {
         markStillWatchingInput();
+        handleControlsInteraction();
         return false;
       }}
     >

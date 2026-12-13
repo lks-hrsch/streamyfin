@@ -405,7 +405,12 @@ describe("Controls, hiding on their own", () => {
       jest.advanceTimersByTime(ms);
     });
 
-  beforeEach(() => jest.useFakeTimers());
+  beforeEach(() => {
+    jest.useFakeTimers();
+    // A handle from an earlier render would pass a spec on a stale closure.
+    mockGestureProps = null;
+    mockSubtitleScaleProps = null;
+  });
   afterEach(() => {
     jest.clearAllTimers();
     jest.useRealTimers();
@@ -465,6 +470,61 @@ describe("Controls, hiding on their own", () => {
 
       hidden();
       expect(hapticTick).not.toHaveBeenCalled();
+    });
+
+    // A speed hold is a long press on the picture: it does not pause, buffer
+    // or touch the bottom bar. Hiding the controls under it swaps the pressed
+    // scrim for another view and ends the hold with the finger still down.
+    test("stay up while a speed hold is on", async () => {
+      await show();
+
+      await act(async () => mockGestureProps.onHoldSpeedStart());
+      await wait(CONTROLS_CONSTANTS.TIMEOUT * 5);
+
+      kept();
+    });
+
+    test("hide a timeout after the speed hold ends", async () => {
+      await show();
+      await act(async () => mockGestureProps.onHoldSpeedStart());
+      await wait(CONTROLS_CONSTANTS.TIMEOUT * 5);
+
+      await act(async () => mockGestureProps.onHoldSpeedEnd());
+      await wait(CONTROLS_CONSTANTS.TIMEOUT - 1);
+      kept();
+      await wait(1);
+
+      hidden();
+    });
+
+    // The overlay ends the hold whenever the end handler it was given is
+    // replaced, so starting one must not replace it.
+    test("keep the same end handler when a speed hold starts", async () => {
+      await show();
+      const end = mockGestureProps.onHoldSpeedEnd;
+
+      await act(async () => mockGestureProps.onHoldSpeedStart());
+
+      expect(mockGestureProps.onHoldSpeedEnd).toBe(end);
+    });
+
+    // Any touch on the player is the viewer still there, not only one on the
+    // bottom bar. The capture phase sees it before a child claims it.
+    test("hide a timeout after the last touch anywhere", async () => {
+      const screen = await show();
+      await wait(CONTROLS_CONSTANTS.TIMEOUT - 1);
+
+      let claimed: unknown;
+      await act(async () => {
+        claimed = screen.root?.props.onStartShouldSetResponderCapture();
+      });
+      await wait(CONTROLS_CONSTANTS.TIMEOUT - 1);
+      kept();
+      await wait(1);
+
+      hidden();
+      // Returning true would take the touch from the button under it.
+      expect(claimed).toBe(false);
     });
 
     // Paused for a while, then resumed: the timeout counts from the resume.
