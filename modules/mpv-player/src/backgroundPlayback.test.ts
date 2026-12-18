@@ -99,9 +99,12 @@ describe("iOS background playback", () => {
 
     // The hop comes first: nothing but comments before it, the state read
     // right after it.
-    expect(cleanup.split("guard Thread.isMainThread", 1)[0]).toMatch(
-      /^\s*\{(\s*\/\/[^\n]*)*\s*$/,
-    );
+    expect(
+      cleanup
+        .split("guard Thread.isMainThread", 1)[0]
+        .replace(/\/\/.*$/gm, "")
+        .trim(),
+    ).toBe("{");
     expect(cleanup).toMatch(
       /guard Thread\.isMainThread else \{\s*DispatchQueue\.main\.async \{ self\.cleanupRemoteCommands\(\) \}\s*return\s*\}\s*guard isCommandsSetup else/,
     );
