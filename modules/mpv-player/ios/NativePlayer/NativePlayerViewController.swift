@@ -808,11 +808,12 @@ final class NativePlayerViewController: UIViewController {
 		guard #available(tvOS 17.0, *), isViewVisible, let window = view.window,
 			let detected = lastDetectedDisplay
 		else { return }
-		let plan = DisplayCriteriaPolicy.plan(range: detected.mode, fps: detected.fps)
-		guard plan != lastDisplayPlan else { return }
-		Logger.shared.log(
-			"Display criteria: \(plan.map { "\($0.range) at \($0.refreshRate) Hz" } ?? "none")",
-			type: "Info")
+		// No plan (SDR whose rate is not known yet, as at the first reconfig of a file swapped in
+		// place) leaves the display, and so lastDisplayPlan, as they are.
+		guard let plan = DisplayCriteriaPolicy.plan(range: detected.mode, fps: detected.fps),
+			plan != lastDisplayPlan
+		else { return }
+		Logger.shared.log("Display criteria: \(plan.range) at \(plan.refreshRate) Hz", type: "Info")
 		DisplayCriteriaPolicy.apply(plan, to: window)
 		lastDisplayPlan = plan
 		DisplayCriteriaPolicy.owner = self

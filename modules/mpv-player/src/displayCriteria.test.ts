@@ -191,6 +191,24 @@ describe("tvOS display criteria in the players", () => {
     );
   });
 
+  // SDR whose rate is not known yet has no plan. It reset the display, so a file swapped in place
+  // with no container-fps at its first reconfig dropped the TV to its default mode, then switched
+  // again once the rate came. Unknown means do nothing; resets belong to a player leaving.
+  it("leaves the display as it is while there is no plan", () => {
+    const apply = section(policy, "static func apply(", "static func reset(");
+    expect(apply).toContain("guard let plan else { return }");
+    expect(apply).not.toContain("reset(");
+    expect(
+      section(
+        controller,
+        "private func applyDisplayCriteria()",
+        "private func resetDisplayCriteria()",
+      ),
+    ).toMatch(
+      /guard let plan = DisplayCriteriaPolicy\.plan\([^)]*\),\s+plan != lastDisplayPlan\s+else \{ return \}/,
+    );
+  });
+
   it("builds the request in one place for both players", () => {
     expect(policy).toContain("CMVideoFormatDescriptionCreate");
     expect(controller).not.toContain("CMVideoFormatDescriptionCreate");

@@ -59,8 +59,10 @@ hide the fix from the people who already enabled it. Not checked on a device.
 The rate is mpv's `container-fps`, then `estimated-vf-fps`, and not the server's
 `RealFrameRate` as on Android: the iOS `StreamConfigRecord` has no `contentFrameRate`, and
 the embedded view, which has no config record at all, needs a rate from mpv anyway. SDR with
-no rate asks for nothing. HDR with no rate asks for 24, so a rate that shows up later is a
-second request and the display may switch twice; accepted, the range matters more.
+no rate asks for nothing and leaves the display as it is (no plan is not a reset, or a file
+swapped in place drops to the default mode until its rate shows up). HDR with no rate asks
+for 24, so a rate that shows up later is a second request and the display may switch twice;
+accepted, the range matters more.
 
 The native controller asks only between `viewDidAppear` and `viewWillDisappear` (the stream
 starts before it is presented, so an early detection waits for `viewDidAppear`, and a late

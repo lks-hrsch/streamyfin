@@ -137,11 +137,12 @@ enum DisplayCriteriaPolicy {
 		}
 	}
 
-	/// Asks the window's display for `plan`, or for nothing when there is none. Both tvOS
-	/// players go through it.
+	/// Asks the window's display for `plan`. Both tvOS players go through it. No plan (SDR whose
+	/// rate is not known yet) leaves the display as it is: unknown is no reason to switch, and
+	/// giving the display back is left to the players leaving the screen (`reset`).
 	@available(tvOS 17.0, *)
 	static func apply(_ plan: Plan?, to window: UIWindow) {
-		guard let plan else { return reset(window) }
+		guard let plan else { return }
 		// No criteria to build leaves the display as it is.
 		guard let criteria = criteria(for: plan) else { return }
 		window.avDisplayManager.preferredDisplayCriteria = criteria
