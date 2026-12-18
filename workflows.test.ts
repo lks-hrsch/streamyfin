@@ -391,7 +391,12 @@ describe("e2e-tier1-android.yml", () => {
     test("gives prebuild's copy app.json's package before the build", () => {
       const steps = withoutComments(workflow);
       const patch = steps.indexOf("android/app/google-services.json >");
-      expect(steps).toContain("jq -er .expo.android.package app.json");
+      // Read inside this step: the flows' step reads app.json too, so a look at
+      // the whole workflow would pass with the fork's package hardcoded here,
+      // which breaks the build upstream.
+      expect(steps.slice(steps.lastIndexOf("- name:", patch), patch)).toContain(
+        "jq -er .expo.android.package app.json",
+      );
       expect(patch).toBeGreaterThan(steps.indexOf("bun run prebuild"));
       expect(patch).toBeLessThan(steps.indexOf("bun run build:android:local"));
     });
