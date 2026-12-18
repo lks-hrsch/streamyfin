@@ -66,9 +66,16 @@ const credential = (serverUrl: string, userId: string): ServerCredential => ({
   securityType: "none",
 });
 
+let refuse: jest.SpyInstance | undefined;
+
 beforeEach(() => {
   clearMmkv();
   clearSecureStore();
+});
+
+afterEach(() => {
+  refuse?.mockRestore();
+  refuse = undefined;
 });
 
 describe("PreviousServersList", () => {
@@ -94,16 +101,17 @@ describe("PreviousServersList", () => {
     expect(await getSeerrPassword(OTHER_SERVER, "b")).toBeNull();
   });
 
-  // A refused delete used to end the loop, leaving every server after it with
-  // its credentials and Seerr password in the keychain.
+  // A refused delete must not keep the servers after it in the keychain. The
+  // list keeps the order the servers were saved in, so the refusing one is
+  // saved first: a loop that stopped at it would leave both others behind.
   test("clear all goes on past a server whose removal fails", async () => {
+    await saveAccountCredential(credential(FAILING_SERVER, "x"));
     await saveAccountCredential(credential(SERVER, "a"));
     await saveAccountCredential(credential(OTHER_SERVER, "b"));
-    await saveAccountCredential(credential(FAILING_SERVER, "x"));
     await saveSeerrPassword(SERVER, "a", "seerr-a");
     await saveSeerrPassword(OTHER_SERVER, "b", "seerr-b");
     const deleteItem = SecureStore.deleteItemAsync;
-    const refuse = jest
+    refuse = jest
       .spyOn(SecureStore, "deleteItemAsync")
       .mockImplementation((key, options) =>
         key === credentialKey(FAILING_SERVER, "x")
@@ -113,7 +121,6 @@ describe("PreviousServersList", () => {
     await render(<PreviousServersList onServerSelect={jest.fn()} />);
 
     await fireEvent.press(screen.getByText("server.clear_button"));
-    refuse.mockRestore();
 
     await waitFor(() =>
       expect(screen.queryByText("user-a • server.saved")).toBeNull(),
