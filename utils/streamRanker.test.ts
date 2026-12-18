@@ -184,4 +184,37 @@ describe("SubtitleStreamRanker, one language in several variants", () => {
 
     expect(rank(ranker, 1, prev, next)).toEqual({ index: 2, matched: true });
   });
+
+  // Found in review. Jellyfin's display title is the muxer's title with the
+  // tags the server appends, Default among them, so the same track reads
+  // differently in an episode that marks another one default: the SDH pick
+  // lost its title points and the plain track at its old position won.
+  test("knows an SDH track without the flag by its title, whichever track is default", () => {
+    const titled = (
+      Index: number,
+      Title: string,
+      extra: Partial<MediaStream> = {},
+    ) =>
+      subtitle(Index, "eng", {
+        Title,
+        DisplayTitle: `${Title}${extra.IsDefault ? " - Default" : ""} - SUBRIP`,
+        ...extra,
+      });
+    const prev: MediaSourceInfo = {
+      MediaStreams: [
+        video,
+        subtitle(1, "ger"),
+        titled(2, "English"),
+        titled(3, "English SDH", { IsDefault: true }),
+      ],
+    };
+    const next = [
+      video,
+      subtitle(1, "ger"),
+      titled(2, "English SDH"),
+      titled(3, "English", { IsDefault: true }),
+    ];
+
+    expect(rank(ranker, 3, prev, next)).toEqual({ index: 2, matched: true });
+  });
 });

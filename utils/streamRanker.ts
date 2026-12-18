@@ -3,6 +3,15 @@ import type {
   MediaStream,
 } from "@jellyfin/sdk/lib/generated-client";
 
+/**
+ * The title a track is told apart by. Jellyfin's display title is the muxer's
+ * title with the tags the server appends to it (language, Hearing Impaired,
+ * Default, Forced, the codec, External), translated, so the same track reads
+ * differently in an episode that marks another track default. The muxer's
+ * title does not change; a track without one has only the display title.
+ */
+const trackTitle = (stream: MediaStream) => stream.Title || stream.DisplayTitle;
+
 abstract class StreamRankerStrategy {
   abstract streamType: string;
 
@@ -32,10 +41,8 @@ abstract class StreamRankerStrategy {
     if (prevRelIndex === newRelIndex) {
       score += 1;
     }
-    if (
-      prevStream.DisplayTitle &&
-      prevStream.DisplayTitle === stream.DisplayTitle
-    ) {
+    const prevTitle = trackTitle(prevStream);
+    if (prevTitle && prevTitle === trackTitle(stream)) {
       score += 2;
     }
     // The language alone clears the threshold: another version or release of
@@ -172,10 +179,8 @@ class SubtitleStreamRanker extends StreamRankerStrategy {
     if (prevRelIndex === newRelIndex) {
       score += 1;
     }
-    if (
-      prevStream.DisplayTitle &&
-      prevStream.DisplayTitle === stream.DisplayTitle
-    ) {
+    const prevTitle = trackTitle(prevStream);
+    if (prevTitle && prevTitle === trackTitle(stream)) {
       score += 2;
     }
 
@@ -202,9 +207,9 @@ class SubtitleStreamRanker extends StreamRankerStrategy {
     // SDH pick came back as plain English. Forced outweighs hearing impaired
     // and those points together (5), since a forced track (foreign dialogue
     // only) is a worse stand-in for a full one than a missing SDH flag is.
-    // An equal display title (+2) comes on top of codec and position (4 in
-    // all), so it can still outvote the hearing impaired flag: where the title
-    // names the variant, the title decides.
+    // An equal title (+2) comes on top of codec and position (4 in all), so
+    // it can still outvote the hearing impaired flag: where the title names
+    // the variant, the title decides.
     const forcedPoints = languageMatches ? 6 : 2;
     const hearingImpairedPoints = languageMatches ? 3 : 1;
     if (!!prevStream.IsForced === !!stream.IsForced) {
@@ -269,12 +274,18 @@ class StreamRanker {
  */
 export type RankableTrack = Pick<
   MediaStream,
-  "Language" | "Codec" | "DisplayTitle" | "IsForced" | "IsHearingImpaired"
+  | "Language"
+  | "Codec"
+  | "Title"
+  | "DisplayTitle"
+  | "IsForced"
+  | "IsHearingImpaired"
 >;
 
 export const rankableTrack = (stream: MediaStream): RankableTrack => ({
   Language: stream.Language,
   Codec: stream.Codec,
+  Title: stream.Title,
   DisplayTitle: stream.DisplayTitle,
   IsForced: stream.IsForced,
   IsHearingImpaired: stream.IsHearingImpaired,

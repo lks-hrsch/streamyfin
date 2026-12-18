@@ -59,16 +59,19 @@ describe("buildSubtitleMenu", () => {
         sub(3, {
           Language: "eng",
           Codec: "subrip",
-          DisplayTitle: "English - SUBRIP - SDH",
+          Title: "English SDH",
+          DisplayTitle: "English SDH - SUBRIP",
           IsHearingImpaired: true,
         }),
       ],
       base,
     );
-    expect(rows[1].rankable).toEqual({
+    expect(rows[1].rankable).toStrictEqual({
       Language: "eng",
       Codec: "subrip",
-      DisplayTitle: "English - SUBRIP - SDH",
+      Title: "English SDH",
+      DisplayTitle: "English SDH - SUBRIP",
+      IsForced: undefined,
       IsHearingImpaired: true,
     });
   });

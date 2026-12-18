@@ -526,6 +526,39 @@ describe("a picked track keeps its variant on the next episode", () => {
     expect([fresh.subtitleIndex, carried.subtitleIndex]).toEqual([7, 7]);
   });
 
+  // Found in review: the display title also carries the tags the server
+  // appends to the muxer's title, Default among them, so it changed when the
+  // next episode marked the plain track default and the SDH pick was lost.
+  test("keeps an SDH pick marked in the title only when another track is the default", () => {
+    const titled = (index: number, title: string, isDefault = false) =>
+      sub(index, "eng", {
+        ...srt,
+        Title: title,
+        DisplayTitle: `${title}${isDefault ? " - Default" : ""} - SUBRIP`,
+        IsDefault: isDefault,
+      });
+    const before = [
+      sub(3, "ger", srt),
+      titled(4, "English"),
+      titled(5, "English SDH", true),
+    ];
+    const after = [
+      sub(4, "ger", srt),
+      titled(5, "English SDH"),
+      titled(6, "English", true),
+    ];
+    press("subtitle", before, 5);
+    const nextEpisode = episode(source(after, { subtitle: 6 }));
+
+    const fresh = getDefaultPlaySettings(nextEpisode, german);
+    const carried = getDefaultPlaySettings(nextEpisode, german, {
+      indexes: { subtitleIndex: 5 },
+      source: source(before),
+    });
+
+    expect([fresh.subtitleIndex, carried.subtitleIndex]).toEqual([5, 5]);
+  });
+
   test("a tie between tracks of one language goes to the one the file marks as default", () => {
     // Nothing tells these two audio tracks apart but the flag, as the language
     // lookup this refines saw them.
