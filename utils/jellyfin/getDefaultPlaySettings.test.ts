@@ -601,6 +601,108 @@ describe("a picked track keeps its variant on the next episode", () => {
     });
   });
 
+  // Found in review: the episode after one that fell back carried the fallback
+  // on, while a fresh start of it brought back the picks the series holds, so
+  // autoplay and the series page started the same episode differently.
+  test.each([
+    [
+      "has neither English track",
+      [audio(1, "ger", { Codec: "ac3" }), sub(2, "ger", srt)],
+      { audioIndex: 1, subtitleIndex: 2 },
+    ],
+    [
+      "has English but no SDH",
+      [
+        audio(1, "ger", { Codec: "ac3" }),
+        audio(2, "eng", { Codec: "eac3" }),
+        sub(3, "ger", srt),
+        sub(4, "eng", srt),
+      ],
+      { audioIndex: 2, subtitleIndex: 4 },
+    ],
+    [
+      "has no subtitle in English or German",
+      [audio(1, "ger", { Codec: "ac3" }), sub(2, "fre", srt)],
+      { audioIndex: 1, subtitleIndex: -1 },
+    ],
+  ])(
+    "the episode after one that %s goes back to English and English SDH",
+    (_, fallbackStreams, fallback) => {
+      press("audio", ep1, 2);
+      press("subtitle", ep1, 5);
+      const play = (streams: MediaStream[]) =>
+        episode(source(streams, { audio: 1 }));
+
+      const third = getDefaultPlaySettings(play(fallbackStreams), german, {
+        indexes: { audioIndex: 2, subtitleIndex: 5 },
+        source: source(ep1),
+      });
+      const fourth = {
+        fresh: getDefaultPlaySettings(play(ep1), german),
+        autoplay: getDefaultPlaySettings(play(ep1), german, {
+          indexes: {
+            audioIndex: third.audioIndex,
+            subtitleIndex: third.subtitleIndex,
+          },
+          source: third.mediaSource ?? undefined,
+        }),
+      };
+
+      expect(third).toMatchObject(fallback);
+      expect(fourth).toMatchObject({
+        fresh: { audioIndex: 2, subtitleIndex: 5 },
+        autoplay: { audioIndex: 2, subtitleIndex: 5 },
+      });
+    },
+  );
+
+  // The series memory goes first only over a track that is not the one it
+  // holds. These are the tracks a carry must still take over it.
+  test("a subtitle without a language, which the memory cannot hold, is still carried", () => {
+    press("subtitle", ep1, 5);
+    const streams = [
+      sub(3, "ger", srt),
+      sub(4, "eng", sdh),
+      { Type: "Subtitle", Index: 5, Codec: "ass" } as MediaStream,
+    ];
+
+    const result = getDefaultPlaySettings(episode(source(streams)), german, {
+      indexes: { subtitleIndex: 5 },
+      source: source(streams),
+    });
+
+    expect(result.subtitleIndex).toBe(5);
+  });
+
+  test("a remembered 'off' leaves a subtitle the player switched on to the carry", () => {
+    // Subtitles off are remembered, so a subtitle showing at the end of an
+    // episode of the series can be one the mute automation switched on, which
+    // counts on the carry to find it on the next episode.
+    press("subtitle", ep1, -1);
+
+    const result = getDefaultPlaySettings(next(ep2), german, {
+      indexes: { subtitleIndex: 5 },
+      source: source(ep1),
+    });
+
+    expect(result.subtitleIndex).toBe(7);
+  });
+
+  test("the carry keeps the position of a pick the memory cannot tell from its twin", () => {
+    // A fresh start takes the first English track: nothing it remembers tells
+    // the two apart. The carry still has the position.
+    const twins = [sub(3, "ger", srt), sub(4, "eng", srt), sub(5, "eng", srt)];
+    const after = [sub(6, "ger", srt), sub(7, "eng", srt), sub(8, "eng", srt)];
+    press("subtitle", twins, 5);
+
+    const result = getDefaultPlaySettings(episode(source(after)), german, {
+      indexes: { subtitleIndex: 5 },
+      source: source(twins),
+    });
+
+    expect(result.subtitleIndex).toBe(8);
+  });
+
   // The ranker reads a track without a language as having none, and then
   // matches on codec, flags and title alone, whatever language the track has.
   test("a remembered track with no language is not matched to another language", () => {
@@ -687,6 +789,15 @@ describe("picks made on another version of the item", () => {
       { indexes: { audioIndex: 2 }, pickedOn: { audio: a } },
     );
     expect(result.subtitleIndex).toBe(4);
+  });
+
+  test("a pick for this same item goes ahead of the series memory", () => {
+    rememberSeriesTrack("series-1", { subtitleLang: "eng" });
+    const result = getDefaultPlaySettings(onVersion(b), settingsWith({}), {
+      indexes: { subtitleIndex: 4 },
+      pickedOn: { subtitle: a },
+    });
+    expect(result.subtitleIndex).toBe(5);
   });
 
   test("matches each pick from the version it was made on", () => {
