@@ -65,8 +65,10 @@ second request and the display may switch twice; accepted, the range matters mor
 The native controller asks only between `viewDidAppear` and `viewWillDisappear` (the stream
 starts before it is presented, so an early detection waits for `viewDidAppear`, and a late
 one must not set what the reset just cleared). The embedded view cannot reset in `deinit`
-(it has left its window by then), so it resets when it leaves the window, but only if it is
-still the view that set the criteria and only after a grace delay: `router.replace` mounts
-the next JS player before the old one is gone, and an unconditional reset would wipe what
-the new file's single report asked for. Whether tvOS honours the SDR description is
-unconfirmed without an Apple TV.
+(it has left its window by then), so it resets when it leaves the window, after a grace
+delay and only if it still has the display. A player has it from the moment it is on screen
+(`didMoveToWindow`, `viewDidAppear`), not from its first detection, through one owner both
+players share (`DisplayCriteriaPolicy.owner`): `router.replace` mounts the next JS player
+while the old one is still there, a transcode can take longer than the grace delay to
+report, and a native player started within the delay dedupes its request and never asks
+again. Whether tvOS honours the SDR description is unconfirmed without an Apple TV.

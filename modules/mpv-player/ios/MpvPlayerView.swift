@@ -95,6 +95,10 @@ class MpvPlayerView: ExpoView {
 		engine.setPictureInPictureHostVisible(window != nil)
 		#if os(tvOS)
 		if window != nil {
+			// The view on screen has the display before its first detection: router.replace takes
+			// the old view down while this one starts, often for longer than the grace delay on a
+			// transcode, and the old view's reset in between would blank the TV twice.
+			DisplayCriteriaPolicy.owner = self
 			applyDisplayCriteria()
 		}
 		#endif
@@ -371,14 +375,10 @@ extension MpvPlayerView: PlayerEngineDelegate {
 
 #if os(tvOS)
 extension MpvPlayerView {
-	/// The view whose criteria are on the display. The JS player is replaced by router.replace,
-	/// which mounts the next player before the old one is gone, so two views overlap and only
-	/// the owner may give the display back.
-	private static weak var displayCriteriaOwner: MpvPlayerView?
-
 	/// How long a view that left its window waits before it gives the display back. Long
-	/// enough for the next player to detect its own video and take over, so the display does
-	/// not switch back and forth between two files.
+	/// enough for the next player to come on screen and take the display over
+	/// (`DisplayCriteriaPolicy.owner`), so the display does not switch back and forth between
+	/// two files.
 	private static let displayCriteriaResetGrace: TimeInterval = 2
 
 	/// Asks the display for what the last detection calls for, the request the native player
@@ -392,19 +392,19 @@ extension MpvPlayerView {
 			"Display criteria: \(plan.map { "\($0.range) at \($0.refreshRate) Hz" } ?? "none")",
 			type: "Info")
 		DisplayCriteriaPolicy.apply(plan, to: window)
-		Self.displayCriteriaOwner = self
+		DisplayCriteriaPolicy.owner = self
 	}
 
-	/// Gives the display back after the grace delay, unless another view took it over by then
-	/// or this one came back to a window. Nothing to give back from a view that never set it.
+	/// Gives the display back after the grace delay, unless another player took it over by then
+	/// or this one came back to a window. Nothing to give back from a view that does not have it.
 	func releaseDisplayCriteria(of window: UIWindow) {
-		guard #available(tvOS 17.0, *), Self.displayCriteriaOwner === self else { return }
+		guard #available(tvOS 17.0, *), DisplayCriteriaPolicy.owner === self else { return }
 		DispatchQueue.main.asyncAfter(deadline: .now() + Self.displayCriteriaResetGrace) { [weak self] in
-			if let owner = Self.displayCriteriaOwner, owner !== self { return }
+			if let owner = DisplayCriteriaPolicy.owner, owner !== self { return }
 			if self?.window != nil { return }
 			Logger.shared.log("Display criteria: reset", type: "Info")
 			DisplayCriteriaPolicy.reset(window)
-			Self.displayCriteriaOwner = nil
+			DisplayCriteriaPolicy.owner = nil
 		}
 	}
 }

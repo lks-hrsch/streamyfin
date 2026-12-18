@@ -376,6 +376,9 @@ final class NativePlayerViewController: UIViewController {
 		// view joined a window — no focus system existed and the kick was
 		// dropped. Re-assert now that focus updates can resolve.
 		focusCoordinator.refresh()
+		// On screen, this player has the display: an embedded view that just left must not reset
+		// it when its grace delay runs out, before or after this one has asked.
+		DisplayCriteriaPolicy.owner = self
 		// A detection that arrived before the window existed could not be applied then.
 		applyDisplayCriteria()
 		#endif
@@ -812,6 +815,7 @@ final class NativePlayerViewController: UIViewController {
 			type: "Info")
 		DisplayCriteriaPolicy.apply(plan, to: window)
 		lastDisplayPlan = plan
+		DisplayCriteriaPolicy.owner = self
 	}
 
 	private func resetDisplayCriteria() {

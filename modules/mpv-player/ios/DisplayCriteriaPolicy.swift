@@ -125,6 +125,11 @@ enum DisplayCriteriaPolicy {
 	}
 
 	#if os(tvOS)
+	/// The player that has the display: the embedded view or the native controller that came on
+	/// screen or asked last. A player that left gives the display back only while it still has
+	/// it, so its reset cannot wipe what the next player asked for, or is about to ask for.
+	@MainActor static weak var owner: AnyObject?
+
 	@available(tvOS 17.0, *)
 	static func criteria(for plan: Plan) -> AVDisplayCriteria? {
 		formatDescription(for: plan.range).map {

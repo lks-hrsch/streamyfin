@@ -123,15 +123,25 @@ describe("tvOS display criteria in the players", () => {
     ).not.toContain("DisplayCriteria");
   });
 
-  // router.replace mounts the next player before the old one is gone: the old one must not wipe
-  // what the new one asked for, and must not switch the display back and forth either.
-  it("lets only the view that set the criteria give them back, after a grace delay", () => {
+  // router.replace takes the old player down while the next one starts, often for longer than the
+  // grace delay on a transcode. Owning the display only from its first detection, the next view
+  // let the old one reset it in between: content mode, default, content mode, the TV blanked twice.
+  it("gives the display to the view on screen, and lets only that one give it back after a grace delay", () => {
+    expect(
+      section(
+        embeddedHost,
+        "override func didMoveToWindow()",
+        "// MARK: - Now Playing Info",
+      ),
+    ).toMatch(
+      /if window != nil \{\s+(?:\/\/[^\n]*\n\s*)*DisplayCriteriaPolicy\.owner = self\s+applyDisplayCriteria\(\)/,
+    );
     const release = section(
       embeddedHost,
       "func releaseDisplayCriteria(of window: UIWindow)",
       "\n}\n#endif",
     );
-    expect(release).toContain("Self.displayCriteriaOwner === self");
+    expect(release).toContain("DisplayCriteriaPolicy.owner === self");
     expect(release).toMatch(
       /asyncAfter\(deadline: \.now\(\) \+ Self\.displayCriteriaResetGrace\)[\s\S]*?owner !== self[\s\S]*?self\?\.window != nil[\s\S]*?DisplayCriteriaPolicy\.reset\(window\)/,
     );
@@ -141,7 +151,7 @@ describe("tvOS display criteria in the players", () => {
         "func applyDisplayCriteria()",
         "func releaseDisplayCriteria",
       ),
-    ).toContain("Self.displayCriteriaOwner = self");
+    ).toContain("DisplayCriteriaPolicy.owner = self");
   });
 
   it("asks again when the embedded view gets a window after the detection", () => {
@@ -151,7 +161,34 @@ describe("tvOS display criteria in the players", () => {
         "override func didMoveToWindow()",
         "// MARK: - Now Playing Info",
       ),
-    ).toMatch(/if window != nil \{\s+applyDisplayCriteria\(\)/);
+    ).toMatch(
+      /if window != nil \{\s+(?:\/\/[^\n]*\n\s*)*(?:DisplayCriteriaPolicy\.owner = self\s+)?applyDisplayCriteria\(\)/,
+    );
+  });
+
+  // Leaving the JS player and starting the native one within the grace delay: the view's reset
+  // wiped what the native player asked for, and its lastDisplayPlan never asked again.
+  it("shares the owner with the native player", () => {
+    expect(policy).toContain("@MainActor static weak var owner: AnyObject?");
+    expect(embeddedHost).not.toContain("displayCriteriaOwner");
+    expect(
+      section(
+        controller,
+        "override func viewDidAppear(",
+        "override func viewWillDisappear(",
+      ),
+    ).toMatch(
+      /#if os\(tvOS\)[\s\S]*?DisplayCriteriaPolicy\.owner = self\s+(?:\/\/[^\n]*\n\s*)*applyDisplayCriteria\(\)/,
+    );
+    expect(
+      section(
+        controller,
+        "private func applyDisplayCriteria()",
+        "private func resetDisplayCriteria()",
+      ),
+    ).toMatch(
+      /DisplayCriteriaPolicy\.apply\(plan, to: window\)[\s\S]*?DisplayCriteriaPolicy\.owner = self/,
+    );
   });
 
   it("builds the request in one place for both players", () => {
