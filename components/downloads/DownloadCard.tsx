@@ -23,7 +23,9 @@ import { formatTimeString } from "@/utils/time";
 
 // Width and ratio both come from style, not classes: the ratio needs a definite
 // width to give a height, and release builds have been seen to drop classes
-// (#2125) or keep one empty (#2253), which left the cover to size the box.
+// (#2125) or keep one empty (#2253). Without the ratio the box has no height of
+// its own: the image's 100% height follows the row, so the box and the card grow
+// with the text beside it.
 const THUMBNAIL_WIDTH = 56;
 
 const bytesToMB = (bytes: number) => {
