@@ -39,7 +39,6 @@ import {
   useWatchlistItemsQuery,
 } from "@/hooks/useWatchlists";
 import { userAtom } from "@/providers/JellyfinProvider";
-import { refreshControlIfSupported } from "@/utils/refreshControl";
 
 const TV_ITEM_GAP = 20;
 const TV_HORIZONTAL_PADDING = 60;
@@ -395,9 +394,9 @@ export default function WatchlistDetailScreen() {
           paddingLeft: insets.left,
           paddingRight: insets.right,
         }}
-        refreshControl={refreshControlIfSupported(
-          <RefreshControl refreshing={refreshing} onRefresh={handleRefresh} />,
-        )}
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={handleRefresh} />
+        }
         renderItem={grid.renderItem}
         ItemSeparatorComponent={() => <View style={{ height: grid.rowGap }} />}
       />

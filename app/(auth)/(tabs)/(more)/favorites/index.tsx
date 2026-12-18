@@ -4,7 +4,6 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Favorites } from "@/components/home/Favorites";
 import { Favorites as TVFavorites } from "@/components/home/Favorites.tv";
 import { useInvalidatePlaybackProgressCache } from "@/hooks/useRevalidatePlaybackProgressCache";
-import { refreshControlIfSupported } from "@/utils/refreshControl";
 
 export default function FavoritesPage() {
   const invalidateCache = useInvalidatePlaybackProgressCache();
@@ -25,9 +24,9 @@ export default function FavoritesPage() {
     <ScrollView
       nestedScrollEnabled
       contentInsetAdjustmentBehavior='automatic'
-      refreshControl={refreshControlIfSupported(
-        <RefreshControl refreshing={loading} onRefresh={refetch} />,
-      )}
+      refreshControl={
+        <RefreshControl refreshing={loading} onRefresh={refetch} />
+      }
       contentContainerStyle={{
         paddingLeft: insets.left,
         paddingRight: insets.right,

@@ -2,7 +2,7 @@
 
 **Date**: 2026-10-08
 **Category**: build
-**Key files**: `plugins/withMacCatalyst.ts`, `plugins/mac-catalyst/macEntitlements.ts`, `scripts/ios/mpvkit-catalyst.ts`, `scripts/ios/build-mac.ts`, `app.config.ts`, `modules/mpv-player/ios/MpvPlayer.podspec`
+**Key files**: `plugins/withMacCatalyst.ts`, `plugins/mac-catalyst/macEntitlements.ts`, `scripts/ios/mpvkit-catalyst.ts`, `scripts/ios/build-mac.ts`, `app.config.ts`, `modules/mpv-player/ios/MpvPlayer.podspec`, `patches/react-native-tvos@0.88.1-0.patch`
 
 ## Detail
 
@@ -104,5 +104,13 @@ first; they are not cosmetic:
   (`RefreshControl` → `RCTPullToRefreshViewComponentView _attach` → `setRefreshControl:`)
   throws from `_throwForUnsupportedMacIdiomBehaviorWithReason:` and the app ends: the
   TestFlight build crashed on launch on macOS 15.7.4 as soon as Home mounted. A build on
-  macOS 27 never shows it. Every `refreshControl` goes through `refreshControlIfSupported`
-  (`utils/refreshControl.ts`), which leaves it out on the Mac below macOS 27.
+  macOS 27 never shows it. `patches/react-native-tvos@0.88.1-0.patch` leaves the control out
+  where React Native's `ScrollView` already does for tvOS, on the Mac below macOS 27 or when
+  `Platform.Version` does not parse, so every scroll view is covered: `FlatList`,
+  `SectionList` and FlashList's `onRefresh` render through it too, no call site needs a
+  wrapper. On a react-native-tvos bump, regenerate it: `bun patch react-native`, re-apply,
+  `bun patch --commit 'node_modules/react-native'`. The key is the fork's name
+  (`react-native-tvos@<version>`); bun silently skips one under the alias
+  (`react-native@…`), and `scripts/check-patched-deps.ts` fails CI on either a stale or an
+  alias key. `patches/react-native-tvos.test.tsx` renders the real `ScrollView` and fails if
+  the patch is gone.
