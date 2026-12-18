@@ -19,11 +19,12 @@ class MPVNowPlayingManager {
     private var isCommandsSetup = false
     /// What `addTarget` returned for each command, so cleanup takes back only
     /// ours. Other modules (the music player) keep targets on the same shared
-    /// commands, and `removeTarget(nil)` removes theirs too. Main thread by
-    /// convention, like `isCommandsSetup`, and nothing enforces it beyond the
-    /// debug asserts below: setup and cleanup are reached from props, remote
-    /// command handlers, a dismissal and the owning view's deinit, which runs
-    /// wherever the last reference drops.
+    /// commands, and `removeTarget(nil)` removes theirs too. Main thread only,
+    /// like `isCommandsSetup`: setup is reached from props, remote command
+    /// handlers and loads, all on main, and asserts it. Cleanup also comes
+    /// from the owning view's deinit, which runs wherever the last reference
+    /// drops, and from the module's teardown on a reload, which Expo runs off
+    /// main, so it hops there itself.
     private var commandTargets: [(command: MPRemoteCommand, target: Any)] = []
     private var skipForwardSeconds: Double = 15
     private var skipBackwardSeconds: Double = 15
@@ -103,8 +104,14 @@ class MPVNowPlayingManager {
     }
     
     func cleanupRemoteCommands() {
+        // Async, never sync: the reload's teardown runs on a JS runtime thread
+        // that main can be waiting on. Queued behind the setups already on
+        // main, as the begin and end of receiving events below are.
+        guard Thread.isMainThread else {
+            DispatchQueue.main.async { self.cleanupRemoteCommands() }
+            return
+        }
         guard isCommandsSetup else { return }
-        assert(Thread.isMainThread, "remote commands are cleaned up on the main thread")
         
         for (command, target) in commandTargets { command.removeTarget(target) }
         commandTargets.removeAll()

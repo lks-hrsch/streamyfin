@@ -85,6 +85,30 @@ describe("iOS background playback", () => {
     expect(cleanup).toContain("removeAll()");
   });
 
+  // A reload with a video open tears the module down where Expo drops the
+  // last reference to its app context: the old runtime's finalizer thread or
+  // the new runtime's JS thread, never main. A main-thread assert there
+  // crashed every debug build on a Metro reload, and the targets would race
+  // a setup on main. The hop is async: main can be waiting on that JS thread.
+  it("cleans up the remote commands on the main thread from any thread", () => {
+    const cleanup = section(
+      nowPlaying,
+      "func cleanupRemoteCommands()",
+      "// MARK: - State Updates",
+    );
+
+    // The hop comes first: nothing but comments before it, the state read
+    // right after it.
+    expect(cleanup.split("guard Thread.isMainThread", 1)[0]).toMatch(
+      /^\s*\{(\s*\/\/[^\n]*)*\s*$/,
+    );
+    expect(cleanup).toMatch(
+      /guard Thread\.isMainThread else \{\s*DispatchQueue\.main\.async \{ self\.cleanupRemoteCommands\(\) \}\s*return\s*\}\s*guard isCommandsSetup else/,
+    );
+    expect(cleanup).not.toContain("assert(Thread.isMainThread");
+    expect(nowPlaying).not.toContain("DispatchQueue.main.sync");
+  });
+
   it("arms automatic picture in picture only with it", () => {
     expect(
       section(
