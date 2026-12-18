@@ -2,7 +2,7 @@ import type {
   BaseItemDto,
   MediaSourceInfo,
 } from "@jellyfin/sdk/lib/generated-client/models";
-import { act, render, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
 import type { ComponentProps } from "react";
 import { Platform } from "react-native";
 import { Controls } from "@/components/video-player/controls/Controls";
@@ -525,6 +525,46 @@ describe("Controls, hiding on their own", () => {
       hidden();
       // Returning true would take the touch from the button under it.
       expect(claimed).toBe(false);
+    });
+
+    // The brightness and volume sliders sit in the centre view, which fades
+    // with the rest. A slow drag on one outlasted the timeout: the slider went
+    // out from under the finger while the drag still set the level. A drag
+    // holds the timer, as one on the progress bar does. CenterControls draws
+    // brightness first, then volume; the progress bar comes after both.
+    describe.each([
+      ["brightness", 0],
+      ["volume", 1],
+    ])("while the %s slider is dragged", (_slider, index) => {
+      const drag = (
+        screen: Awaited<ReturnType<typeof show>>,
+        phase: "slidingStart" | "slidingComplete",
+      ) =>
+        act(async () => {
+          fireEvent(screen.getAllByTestId("slider")[index], phase);
+        });
+
+      test("stay up", async () => {
+        const screen = await show();
+
+        await drag(screen, "slidingStart");
+        await wait(CONTROLS_CONSTANTS.TIMEOUT * 5);
+
+        kept();
+      });
+
+      test("hide a timeout after the drag ends", async () => {
+        const screen = await show();
+        await drag(screen, "slidingStart");
+        await wait(CONTROLS_CONSTANTS.TIMEOUT * 5);
+
+        await drag(screen, "slidingComplete");
+        await wait(CONTROLS_CONSTANTS.TIMEOUT - 1);
+        kept();
+        await wait(1);
+
+        hidden();
+      });
     });
 
     // Paused for a while, then resumed: the timeout counts from the resume.

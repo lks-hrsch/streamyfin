@@ -221,6 +221,19 @@ export const Controls: FC<Props> = ({
     );
   }, [showControls, controlsOpacity, headerTranslateY, bottomTranslateY]);
 
+  // A drag on the brightness or volume slider holds the auto-hide, as one on
+  // the progress bar does. Those two sit in the centre view, which fades with
+  // the rest, and the drag would go on setting a level nobody can see.
+  const [isSlidingLevel, setIsSlidingLevel] = useState(false);
+  const handleLevelSlidingStart = useCallback(
+    () => setIsSlidingLevel(true),
+    [],
+  );
+  const handleLevelSlidingComplete = useCallback(
+    () => setIsSlidingLevel(false),
+    [],
+  );
+
   // The overlay ends a hold when the end handler it holds is replaced, and
   // that one depends on showControls: this state stays out of both handlers'
   // deps, and holds the auto-hide instead of letting it flip showControls.
@@ -772,7 +785,7 @@ export const Controls: FC<Props> = ({
   // closes when the controls fade (upstream PR 1966).
   const { handleControlsInteraction } = useControlsTimeout({
     showControls,
-    isSliding: isSliding || isRemoteSliding,
+    isSliding: isSliding || isRemoteSliding || isSlidingLevel,
     episodeView,
     onHideControls: hideControls,
     timeout: CONTROLS_CONSTANTS.TIMEOUT,
@@ -873,6 +886,8 @@ export const Controls: FC<Props> = ({
               isBuffering={isBuffering}
               showAudioSlider={showAudioSlider}
               setShowAudioSlider={setShowAudioSlider}
+              onSlidingStart={handleLevelSlidingStart}
+              onSlidingComplete={handleLevelSlidingComplete}
               togglePlay={togglePlay}
               handleSkipBackward={handleSkipBackward}
               handleSkipForward={handleSkipForward}
