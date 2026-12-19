@@ -336,8 +336,7 @@ export async function removeServerFromList(serverUrl: string): Promise<void> {
   // Delete all account credentials for this server
   if (server) {
     for (const account of server.accounts) {
-      const key = credentialKey(serverUrl, account.userId);
-      await SecureStore.deleteItemAsync(key);
+      await deleteAccountCredential(serverUrl, account.userId);
     }
     deleteSecureCustomHeaderValues(server.customHeaders ?? []);
   }

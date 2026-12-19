@@ -21,7 +21,12 @@ import {
   updateServerLocalConfig,
 } from "@/utils/secureCredentials";
 import { store } from "@/utils/store";
-import { JellyfinProvider, useJellyfin } from "./JellyfinProvider";
+import {
+  apiAtom,
+  JellyfinProvider,
+  useJellyfin,
+  userAtom,
+} from "./JellyfinProvider";
 
 // The provider's own decisions stay real; what it reads settings and Seerr
 // through is replaced, as neither has a say in a sign-out.
@@ -677,5 +682,114 @@ describe("JellyfinProvider launch", () => {
         primaryImageTag: "new-picture",
       }),
     ]);
+  });
+});
+
+describe("JellyfinProvider session expiry", () => {
+  // A request the old session still had out answers 401 once its token is
+  // gone: that is no expiry of the session now running.
+  it("keeps the next sign-in when a request of the session left before it answers 401", async () => {
+    signedInAtLaunch();
+    await saveAccount({
+      token: OTHER_TOKEN,
+      userId: OTHER_USER.Id,
+      username: OTHER_USER.Name,
+    });
+    server
+      .onGet(`${SERVER}/Users/Me`)
+      .reply((config) => [
+        200,
+        tokenOf(config) === OTHER_TOKEN ? OTHER_USER : USER,
+      ]);
+    const lateAnswer = held<[number]>([401]);
+    server.onGet(`${SERVER}/Items`).reply(() => lateAnswer.answered);
+    const { logout, loginWithSavedCredential } = await renderProvider();
+    await waitFor(() => expect(store.get(apiAtom)?.accessToken).toBe(TOKEN));
+    const pending = store
+      .get(apiAtom)
+      ?.axiosInstance.get(`${SERVER}/Items`)
+      .catch(() => undefined);
+
+    await signOut(logout);
+    await act(() => loginWithSavedCredential(SERVER, OTHER_USER.Id));
+    expect(storage.getString("token")).toBe(OTHER_TOKEN);
+
+    lateAnswer.answer();
+    await act(async () => {
+      await pending;
+    });
+
+    expect(storage.getString("token")).toBe(OTHER_TOKEN);
+    expect(store.get(userAtom)?.Id).toBe(OTHER_USER.Id);
+  });
+
+  // The control: it keeps the guard from swallowing a real expiry, which the
+  // other two cases would not notice.
+  it("signs out when the session running answers 401", async () => {
+    signedInAtLaunch();
+    const answer = held<[number]>([401]);
+    server.onGet(`${SERVER}/Items`).reply(() => answer.answered);
+    await renderProvider();
+    await waitFor(() => expect(store.get(apiAtom)?.accessToken).toBe(TOKEN));
+    const pending = store
+      .get(apiAtom)
+      ?.axiosInstance.get(`${SERVER}/Items`)
+      .catch(() => undefined);
+
+    answer.answer();
+    await act(async () => {
+      await pending;
+    });
+
+    await waitFor(() => expect(storage.getString("token")).toBeUndefined());
+  });
+
+  // switchServerUrl swaps the api and keeps the token, so a request sent before
+  // the swap that finds the token dead is still the running session's expiry.
+  it("signs out when a request sent before the address switched answers 401", async () => {
+    signedInAtLaunch();
+    const answer = held<[number]>([401]);
+    server.onGet(`${SERVER}/Items`).reply(() => answer.answered);
+    const { switchServerUrl } = await renderProvider();
+    await waitFor(() => expect(store.get(apiAtom)?.accessToken).toBe(TOKEN));
+    const pending = store
+      .get(apiAtom)
+      ?.axiosInstance.get(`${SERVER}/Items`)
+      .catch(() => undefined);
+
+    await act(async () => switchServerUrl(LOCAL_SERVER));
+    expect(store.get(apiAtom)?.basePath).toBe(LOCAL_SERVER);
+
+    answer.answer();
+    await act(async () => {
+      await pending;
+    });
+
+    await waitFor(() => expect(storage.getString("token")).toBeUndefined());
+  });
+
+  // After a sign-out and before the next sign-in the login screen holds the
+  // api of the server it picked: a late 401 must not take it away.
+  it("keeps the server picked at the login screen when a request of the session left answers 401", async () => {
+    signedInAtLaunch();
+    const lateAnswer = held<[number]>([401]);
+    server.onGet(`${SERVER}/Items`).reply(() => lateAnswer.answered);
+    const { logout, selectServer } = await renderProvider();
+    await waitFor(() => expect(store.get(apiAtom)?.accessToken).toBe(TOKEN));
+    const pending = store
+      .get(apiAtom)
+      ?.axiosInstance.get(`${SERVER}/Items`)
+      .catch(() => undefined);
+
+    await signOut(logout);
+    await selectServer(SERVER);
+    expect(store.get(apiAtom)?.basePath).toBe(SERVER);
+
+    lateAnswer.answer();
+    await act(async () => {
+      await pending;
+    });
+
+    expect(store.get(apiAtom)?.basePath).toBe(SERVER);
   });
 });
