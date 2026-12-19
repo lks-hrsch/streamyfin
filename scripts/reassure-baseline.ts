@@ -23,7 +23,15 @@
  * Usage: bun scripts/reassure-baseline.ts [baseRef]
  */
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, rmSync, writeFileSync } from "node:fs";
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { join } from "node:path";
+import { readScope } from "./reassure-scope";
 
 /**
  * Written when the base was measured with its own scenarios, and holding the
@@ -152,6 +160,12 @@ export const hasTrackedChanges = (cwd?: string) =>
     encoding: "utf8",
   }).trim() !== "";
 
+/** Broadens `.reassure/scope.txt` to every scenario, as the fallback measurement does. */
+export const writeFullScope = (cwd = process.cwd()) => {
+  mkdirSync(join(cwd, ".reassure"), { recursive: true });
+  writeFileSync(join(cwd, ".reassure", "scope.txt"), "all\n");
+};
+
 const resolveBaseRef = (explicit?: string) => {
   const remotes = git("remote").split("\n");
   const name =
@@ -197,7 +211,26 @@ const hasPerfDependencies = () =>
   existsSync("node_modules/.bin/reassure") &&
   existsSync("node_modules/.bin/jest");
 
+const perfArgs = (
+  script: "perf" | "perf:baseline",
+  scope: string[] | undefined,
+) => [
+  "run",
+  ...(script === "perf:baseline" ? ["--if-present"] : []),
+  script,
+  ...(scope === undefined || scope.length === 0
+    ? []
+    : ["--runTestsByPath", ...scope]),
+];
+
 const measureBase = (baseRef: string) => {
+  const scope = readScope();
+  if (scope?.length === 0) {
+    console.log(
+      "No performance scenario covers the changed files; skipping measurement.",
+    );
+    return;
+  }
   if (hasTrackedChanges()) {
     throw new Error("Commit or stash your changes before measuring the base.");
   }
@@ -208,6 +241,7 @@ const measureBase = (baseRef: string) => {
   const fromBranch = copy.length + remove.length > 0;
   const dependenciesChanged = hasDependencyChanges(base, head);
   let baseInstallSucceeded = false;
+  let measuredScope = scope;
   // A note from an earlier measurement would describe a baseline this one
   // replaces.
   rmSync(OWN_SCENARIOS_NOTE, { force: true });
@@ -235,7 +269,7 @@ const measureBase = (baseRef: string) => {
         `Measuring ${baseRef} with this branch's scenarios: ${copy.length} copied, ${remove.length} removed.`,
       );
     }
-    if (!run("bun", ["run", "--if-present", "perf:baseline"])) {
+    if (!run("bun", perfArgs("perf:baseline", scope))) {
       // Reassure writes its result file before Jest starts, so the file always
       // exists; the exit status is what says a file could not run.
       if (!fromBranch)
@@ -244,11 +278,19 @@ const measureBase = (baseRef: string) => {
         "::warning::This branch's scenarios do not all run on the base, so the base is measured with its own scenarios.",
       );
       restoreBase();
-      if (!run("bun", ["run", "--if-present", "perf:baseline"])) {
+      measuredScope = undefined;
+      // The PR run reads scope.txt, so it has to widen too, or the base's
+      // other scenarios are compared as removed.
+      writeFullScope();
+      if (!run("bun", perfArgs("perf:baseline", measuredScope))) {
         throw new Error(`No baseline was measured on ${baseRef}`);
       }
       writeFileSync(OWN_SCENARIOS_NOTE, `${git("rev-parse", "HEAD")}\n`);
     }
+    if (!run("bun", perfArgs("perf", measuredScope))) {
+      throw new Error(`No control was measured on ${baseRef}`);
+    }
+    copyFileSync(".reassure/output.json", ".reassure/control.json");
   } finally {
     process.off("SIGINT", ignoreInterrupt);
     restoreBase();

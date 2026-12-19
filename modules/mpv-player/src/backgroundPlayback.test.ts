@@ -54,6 +54,64 @@ describe("iOS background playback", () => {
     ).toContain("guard backgroundPlayback else { return }");
   });
 
+  // react-native-track-player keeps its lock screen and headset targets on the
+  // same shared commands. Removing every target of a command took them out
+  // too, and the music's controls stayed dead after a video closed (#442).
+  it("takes back only the remote command targets it added", () => {
+    const add = section(
+      nowPlaying,
+      "private func add(",
+      "func setupRemoteCommands(",
+    );
+    const setup = section(
+      nowPlaying,
+      "func setupRemoteCommands(",
+      "func cleanupRemoteCommands()",
+    );
+    const cleanup = section(
+      nowPlaying,
+      "func cleanupRemoteCommands()",
+      "// MARK: - State Updates",
+    );
+
+    // Every registration keeps its token: with one that does not, cleanup
+    // takes back nothing and the next setup stacks a second set of handlers,
+    // which toggles play and pause twice per press.
+    expect(add).toContain("addTarget(");
+    expect(add).toMatch(/\.append\(/);
+    expect(setup).not.toContain(".addTarget");
+    expect(cleanup).not.toContain("removeTarget(nil)");
+    expect(cleanup).toMatch(/removeTarget\(\w+\)/);
+    expect(cleanup).toContain("removeAll()");
+  });
+
+  // A reload with a video open tears the module down where Expo drops the
+  // last reference to its app context: the old runtime's finalizer thread or
+  // the new runtime's JS thread, never main. A main-thread assert there
+  // crashed every debug build on a Metro reload, and the targets would race
+  // a setup on main. The hop is async: main can be waiting on that JS thread.
+  it("cleans up the remote commands on the main thread from any thread", () => {
+    const cleanup = section(
+      nowPlaying,
+      "func cleanupRemoteCommands()",
+      "// MARK: - State Updates",
+    );
+
+    // The hop comes first: nothing but comments before it, the state read
+    // right after it.
+    expect(
+      cleanup
+        .split("guard Thread.isMainThread", 1)[0]
+        .replace(/\/\/.*$/gm, "")
+        .trim(),
+    ).toBe("{");
+    expect(cleanup).toMatch(
+      /guard Thread\.isMainThread else \{\s*DispatchQueue\.main\.async \{ self\.cleanupRemoteCommands\(\) \}\s*return\s*\}\s*guard isCommandsSetup else/,
+    );
+    expect(cleanup).not.toContain("assert(Thread.isMainThread");
+    expect(nowPlaying).not.toContain("DispatchQueue.main.sync");
+  });
+
   it("arms automatic picture in picture only with it", () => {
     expect(
       section(

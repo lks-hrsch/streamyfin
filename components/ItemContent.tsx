@@ -2,18 +2,16 @@ import type { BaseItemDto } from "@jellyfin/sdk/lib/generated-client/models";
 import { useNavigation } from "expo-router";
 import { useAtom } from "jotai";
 import React, { useEffect, useMemo, useState } from "react";
-import { useTranslation } from "react-i18next";
 import { Platform, useWindowDimensions, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { OutputButton } from "@/components/cast/OutputButton";
 import { HeaderButtonGroup } from "@/components/common/HeaderButton";
 import { ItemImage } from "@/components/common/ItemImage";
 import { Image } from "@/components/common/ServerImage";
-import { Text } from "@/components/common/Text";
 import { DownloadSingleItem } from "@/components/DownloadItem";
 import { ItemCollections } from "@/components/ItemCollections";
 import { ItemCredits } from "@/components/item/ItemCredits";
 import { ItemPeopleSections } from "@/components/item/ItemPeopleSections";
+import { UnplayableNotice } from "@/components/item/UnplayableNotice";
 import { MediaSourceButton } from "@/components/MediaSourceButton";
 import { OverviewText } from "@/components/OverviewText";
 import { ParallaxScrollView } from "@/components/ParallaxPage";
@@ -33,6 +31,7 @@ import {
 } from "@/hooks/useDefaultPlaySettings";
 import { useImageColorsReturn } from "@/hooks/useImageColorsReturn";
 import { useOrientation } from "@/hooks/useOrientation";
+import { useSafeAreaInsets } from "@/hooks/useSafeAreaInsets";
 import { useVersionPlayItem } from "@/hooks/useVersionPlayItem";
 import * as ScreenOrientation from "@/packages/expo-screen-orientation";
 import { apiAtom, userAtom } from "@/providers/JellyfinProvider";
@@ -41,6 +40,7 @@ import { useSettings } from "@/utils/atoms/settings";
 import { getItemImageUrl } from "@/utils/jellyfin/image/getItemImageUrl";
 import {
   canPlayInRemoteSession,
+  hasNoSource,
   isPlayableItem,
 } from "@/utils/jellyfin/media/isPlayableItem";
 import { AddToFavorites } from "./AddToFavorites";
@@ -73,7 +73,6 @@ const ItemContentMobile: React.FC<ItemContentProps> = ({
   itemWithSources,
 }) => {
   const [api] = useAtom(apiAtom);
-  const { t } = useTranslation();
   const isOffline = useOfflineMode();
   const { settings } = useSettings();
   const { orientation } = useOrientation();
@@ -150,7 +149,8 @@ const ItemContentMobile: React.FC<ItemContentProps> = ({
               )}
               {item.Type !== "Program" && (
                 <>
-                  {!Platform.isTV && (
+                  {/* Nothing to fetch for an item with no file. */}
+                  {!Platform.isTV && !hasNoSource(item) && (
                     <DownloadSingleItem item={itemWithSources} size='large' />
                   )}
                   {/* Sends the item's id to another session as a Play
@@ -288,9 +288,7 @@ const ItemContentMobile: React.FC<ItemContentProps> = ({
                 <LibraryIssueButton item={item} style={{ marginLeft: 12 }} />
               </View>
             ) : (
-              <Text className='mb-2 text-neutral-400'>
-                {t("player.unsupported_item_type")}
-              </Text>
+              <UnplayableNotice item={item} className='mb-2' />
             )}
             {/* A Seerr card opens a movie the library holds here, not on
                 Seerr's page: a 4K request can still wait for it. */}
