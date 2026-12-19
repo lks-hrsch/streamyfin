@@ -1679,7 +1679,11 @@ class PlayerViewModel : PlayerEngine.Delegate {
 
     override fun onError(message: String) {
         if (isTearingDown) return
+        // As on iOS: a load that never opened still reads as playing, which holds the screen on under the card.
+        isPlaying = false
+        autoHideJob?.cancel()
         errorMessage = message
+        onPlaybackStateSync?.invoke()
         emit?.invoke("onError", mapOf("error" to message))
     }
 

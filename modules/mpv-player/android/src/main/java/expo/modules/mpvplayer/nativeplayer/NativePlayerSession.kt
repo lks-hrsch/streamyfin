@@ -493,7 +493,8 @@ class NativePlayerSession(
         if (viewModel.isPlaying || viewModel.isBuffering || viewModel.syncPlayActive) {
             if (viewModel.isPlaying) playbackStarted = true
             window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        } else if (playbackStarted) {
+        } else if (playbackStarted || viewModel.errorMessage != null) {
+            // A load that failed may never have played.
             window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         }
     }

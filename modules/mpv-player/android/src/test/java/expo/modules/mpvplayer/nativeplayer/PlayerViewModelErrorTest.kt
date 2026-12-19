@@ -1,6 +1,7 @@
 package expo.modules.mpvplayer.nativeplayer
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -21,5 +22,18 @@ class PlayerViewModelErrorTest {
 
         assertEquals("mpv could not load the media", viewModel.errorMessage)
         assertEquals(listOf("error"), reasons)
+    }
+
+    @Test
+    fun anErrorStopsPlaybackAndSyncsState() {
+        val viewModel = PlayerViewModel()
+        viewModel.onPauseChanged(false)
+        var syncs = 0
+        viewModel.onPlaybackStateSync = { syncs++ }
+
+        viewModel.onError("mpv could not load the media")
+
+        assertFalse(viewModel.isPlaying)
+        assertEquals(1, syncs)
     }
 }
