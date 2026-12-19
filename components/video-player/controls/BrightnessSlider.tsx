@@ -8,7 +8,15 @@ const Brightness = !Platform.isTV ? require("expo-brightness") : null;
 
 import { Ionicons } from "@expo/vector-icons";
 
-const BrightnessSlider = () => {
+interface BrightnessSliderProps {
+  onSlidingStart?: () => void;
+  onSlidingComplete?: () => void;
+}
+
+const BrightnessSlider = ({
+  onSlidingStart,
+  onSlidingComplete,
+}: BrightnessSliderProps) => {
   const isTv = Platform.isTV;
 
   const brightness = useSharedValue(50);
@@ -88,6 +96,8 @@ const BrightnessSlider = () => {
         maximumValue={max}
         thumbWidth={0}
         onValueChange={handleValueChange}
+        onSlidingStart={onSlidingStart}
+        onSlidingComplete={onSlidingComplete}
         renderBubble={() => null}
         renderThumb={() => null}
         containerStyle={{

@@ -9,9 +9,13 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react-native";
+import type { ComponentProps } from "react";
+import { AccessibilityInfo, Platform } from "react-native";
 import type { SharedValue } from "react-native-reanimated";
 import { Controls } from "@/components/video-player/controls/Controls";
 import { Controls as TVControls } from "@/components/video-player/controls/Controls.tv";
+import { CONTROLS_CONSTANTS } from "@/components/video-player/controls/constants";
+import { hapticTick } from "@/test-utils/haptic";
 import { JotaiQueryWrapper } from "@/test-utils/queryWrapper";
 import { makeSharedValue } from "@/test-utils/reanimated";
 import { tvSubtitleModalAtom } from "@/utils/atoms/tvSubtitleModal";
@@ -21,6 +25,8 @@ let mockParams: Record<string, string> = {};
 const mockSetParams = jest.fn();
 let mockNextItem: BaseItemDto | null = null;
 let mockHeaderProps: any = null;
+let mockGestureProps: any = null;
+let mockSubtitleScaleProps: any = null;
 let mockOffline = true;
 let mockDownloadedItem: {
   userData: {
@@ -101,6 +107,20 @@ jest.mock("@/hooks/useServerVersion", () => ({
 jest.mock("@/components/video-player/controls/HeaderControls", () => ({
   HeaderControls: (props: any) => {
     mockHeaderProps = props;
+    return null;
+  },
+}));
+// Same, for the tap that shows and hides the controls.
+jest.mock("@/components/video-player/controls/GestureOverlay", () => ({
+  GestureOverlay: (props: any) => {
+    mockGestureProps = props;
+    return null;
+  },
+}));
+// And for the Android subtitle scale's background, which also hides them.
+jest.mock("@/components/video-player/controls/dropdown/DropdownView", () => ({
+  AndroidSubtitleScaleOverlay: (props: any) => {
+    mockSubtitleScaleProps = props;
     return null;
   },
 }));
@@ -192,6 +212,25 @@ const episode = (Id: string): BaseItemDto => ({
   MediaSources: [release(`${Id}-source`)],
 });
 
+const controls = (props: Partial<ComponentProps<typeof Controls>> = {}) => (
+  <Controls
+    item={episode("ep1") as any}
+    mediaSource={release("ep1-source") as any}
+    isPlaying={true}
+    isBuffering={false}
+    showControls={true}
+    setShowControls={() => {}}
+    togglePlay={() => {}}
+    play={() => {}}
+    pause={() => {}}
+    seek={() => {}}
+    progress={makeSharedValue(60_000) as any}
+    isSeeking={makeSharedValue(false) as any}
+    cacheProgress={makeSharedValue(0) as any}
+    {...props}
+  />
+);
+
 const advanceFrom = async (route: Record<string, string>) => {
   mockParams = {
     itemId: "ep1",
@@ -200,24 +239,7 @@ const advanceFrom = async (route: Record<string, string>) => {
     ...route,
   };
   mockHeaderProps = null;
-  await render(
-    <Controls
-      item={episode("ep1") as any}
-      mediaSource={release("ep1-source") as any}
-      isPlaying={true}
-      isBuffering={false}
-      showControls={true}
-      setShowControls={() => {}}
-      togglePlay={() => {}}
-      play={() => {}}
-      pause={() => {}}
-      seek={() => {}}
-      progress={makeSharedValue(60_000) as any}
-      isSeeking={makeSharedValue(false) as any}
-      cacheProgress={makeSharedValue(0) as any}
-    />,
-    { wrapper: JotaiQueryWrapper },
-  );
+  await render(controls(), { wrapper: JotaiQueryWrapper });
   await waitFor(() => expect(mockHeaderProps?.nextItem).toBeTruthy());
   mockSetParams.mockClear();
   await act(async () => {
@@ -409,5 +431,321 @@ describe("Controls, moving to the next episode", () => {
         }),
       );
     });
+  });
+});
+
+// #1922: the controls stayed up until the next tap, because Controls handed the
+// timer `disabled: true`. The timer follows the native chrome's canAutoHide:
+// it runs only while playing, and not while buffering.
+describe("Controls, hiding on their own", () => {
+  const setShowControls = jest.fn();
+  const hidden = () => expect(setShowControls).toHaveBeenCalledWith(false);
+  const kept = () => expect(setShowControls).not.toHaveBeenCalledWith(false);
+  const show = (props: Partial<ComponentProps<typeof Controls>> = {}) =>
+    render(controls({ setShowControls, ...props }), {
+      wrapper: JotaiQueryWrapper,
+    });
+  const wait = (ms: number) =>
+    act(async () => {
+      jest.advanceTimersByTime(ms);
+    });
+
+  beforeEach(() => {
+    jest.useFakeTimers();
+    // A handle from an earlier render would pass a spec on a stale closure.
+    mockGestureProps = null;
+    mockSubtitleScaleProps = null;
+  });
+  afterEach(() => {
+    jest.clearAllTimers();
+    jest.useRealTimers();
+    jest.restoreAllMocks();
+  });
+
+  describe("on Android", () => {
+    beforeEach(() => jest.replaceProperty(Platform, "OS", "android"));
+
+    test("hide after the timeout while playing", async () => {
+      await show();
+
+      await wait(CONTROLS_CONSTANTS.TIMEOUT);
+
+      hidden();
+    });
+
+    test("stay up until the timeout is over", async () => {
+      await show();
+
+      await wait(CONTROLS_CONSTANTS.TIMEOUT - 1);
+
+      kept();
+    });
+
+    test("stay up while paused", async () => {
+      await show({ isPlaying: false });
+
+      await wait(CONTROLS_CONSTANTS.TIMEOUT * 5);
+
+      kept();
+    });
+
+    test("stay up while buffering", async () => {
+      await show({ isBuffering: true });
+
+      await wait(CONTROLS_CONSTANTS.TIMEOUT * 5);
+
+      kept();
+    });
+
+    // The pause lands inside a countdown that is already running.
+    test("stay up when playback pauses mid-countdown", async () => {
+      const screen = await show();
+      await wait(CONTROLS_CONSTANTS.TIMEOUT - 1);
+
+      await screen.rerender(controls({ setShowControls, isPlaying: false }));
+      await wait(CONTROLS_CONSTANTS.TIMEOUT * 5);
+
+      kept();
+    });
+
+    test("hide without a haptic tick: nobody touched the phone", async () => {
+      await show();
+
+      await wait(CONTROLS_CONSTANTS.TIMEOUT);
+
+      hidden();
+      expect(hapticTick).not.toHaveBeenCalled();
+    });
+
+    // A speed hold is a long press on the picture: it does not pause, buffer
+    // or touch the bottom bar. Hiding the controls under it swaps the pressed
+    // scrim for another view and ends the hold with the finger still down.
+    test("stay up while a speed hold is on", async () => {
+      await show();
+
+      await act(async () => mockGestureProps.onHoldSpeedStart());
+      await wait(CONTROLS_CONSTANTS.TIMEOUT * 5);
+
+      kept();
+    });
+
+    test("hide a timeout after the speed hold ends", async () => {
+      await show();
+      await act(async () => mockGestureProps.onHoldSpeedStart());
+      await wait(CONTROLS_CONSTANTS.TIMEOUT * 5);
+
+      await act(async () => mockGestureProps.onHoldSpeedEnd());
+      await wait(CONTROLS_CONSTANTS.TIMEOUT - 1);
+      kept();
+      await wait(1);
+
+      hidden();
+    });
+
+    // The overlay ends the hold whenever the end handler it was given is
+    // replaced, so starting one must not replace it.
+    test("keep the same end handler when a speed hold starts", async () => {
+      await show();
+      const end = mockGestureProps.onHoldSpeedEnd;
+
+      await act(async () => mockGestureProps.onHoldSpeedStart());
+
+      expect(mockGestureProps.onHoldSpeedEnd).toBe(end);
+    });
+
+    // Any touch on the player is the viewer still there, not only one on the
+    // bottom bar. The capture phase sees it before a child claims it.
+    test("hide a timeout after the last touch anywhere", async () => {
+      const screen = await show();
+      await wait(CONTROLS_CONSTANTS.TIMEOUT - 1);
+
+      let claimed: unknown;
+      await act(async () => {
+        claimed = screen.root?.props.onStartShouldSetResponderCapture();
+      });
+      await wait(CONTROLS_CONSTANTS.TIMEOUT - 1);
+      kept();
+      await wait(1);
+
+      hidden();
+      // Returning true would take the touch from the button under it.
+      expect(claimed).toBe(false);
+    });
+
+    // The brightness and volume sliders sit in the centre view, which fades
+    // with the rest. A slow drag on one outlasted the timeout: the slider went
+    // out from under the finger while the drag still set the level. A drag
+    // holds the timer, as one on the progress bar does. CenterControls draws
+    // brightness first, then volume; the progress bar comes after both.
+    describe.each([
+      ["brightness", 0],
+      ["volume", 1],
+    ])("while the %s slider is dragged", (_slider, index) => {
+      const drag = (
+        screen: Awaited<ReturnType<typeof show>>,
+        phase: "slidingStart" | "slidingComplete",
+      ) =>
+        act(async () => {
+          fireEvent(screen.getAllByTestId("slider")[index], phase);
+        });
+
+      test("stay up", async () => {
+        const screen = await show();
+
+        await drag(screen, "slidingStart");
+        await wait(CONTROLS_CONSTANTS.TIMEOUT * 5);
+
+        kept();
+      });
+
+      test("hide a timeout after the drag ends", async () => {
+        const screen = await show();
+        await drag(screen, "slidingStart");
+        await wait(CONTROLS_CONSTANTS.TIMEOUT * 5);
+
+        await drag(screen, "slidingComplete");
+        await wait(CONTROLS_CONSTANTS.TIMEOUT - 1);
+        kept();
+        await wait(1);
+
+        hidden();
+      });
+    });
+
+    // A second finger on the player while the first still drags.
+    test("stay up when another touch lands mid-drag", async () => {
+      const screen = await show();
+      await act(async () => {
+        fireEvent(screen.getAllByTestId("slider")[0], "slidingStart");
+      });
+
+      await act(async () => {
+        screen.root?.props.onStartShouldSetResponderCapture();
+      });
+      await wait(CONTROLS_CONSTANTS.TIMEOUT * 5);
+
+      kept();
+    });
+
+    // TalkBack sends clicks, not touches: nothing restarts the countdown while
+    // its user explores the controls, and nothing brings hidden ones back.
+    describe("with a screen reader", () => {
+      const screenReader = (enabled: boolean) => {
+        let change: (enabled: boolean) => void = () => {};
+        const remove = jest.fn();
+        jest
+          .spyOn(AccessibilityInfo, "isScreenReaderEnabled")
+          .mockResolvedValue(enabled);
+        jest
+          .spyOn(AccessibilityInfo, "addEventListener")
+          .mockImplementation((event, handler) => {
+            if (event === "screenReaderChanged") change = handler as any;
+            return { remove } as any;
+          });
+        return {
+          remove,
+          turn: (on: boolean) => act(async () => change(on)),
+        };
+      };
+
+      test("stay up", async () => {
+        screenReader(true);
+        await show();
+
+        await wait(CONTROLS_CONSTANTS.TIMEOUT * 5);
+
+        kept();
+      });
+
+      test("stay up when it is turned on mid-countdown", async () => {
+        const reader = screenReader(false);
+        await show();
+        await wait(CONTROLS_CONSTANTS.TIMEOUT - 1);
+
+        await reader.turn(true);
+        await wait(CONTROLS_CONSTANTS.TIMEOUT * 5);
+
+        kept();
+      });
+
+      test("hide a timeout after it is turned off", async () => {
+        const reader = screenReader(true);
+        await show();
+        await wait(CONTROLS_CONSTANTS.TIMEOUT * 5);
+
+        await reader.turn(false);
+        await wait(CONTROLS_CONSTANTS.TIMEOUT - 1);
+        kept();
+        await wait(1);
+
+        hidden();
+      });
+
+      test("stop listening when the player closes", async () => {
+        const reader = screenReader(false);
+        const screen = await show();
+
+        await screen.unmount();
+
+        expect(reader.remove).toHaveBeenCalled();
+      });
+    });
+
+    // Paused for a while, then resumed: the timeout counts from the resume.
+    test("hide a timeout after playback resumes", async () => {
+      const screen = await show({ isPlaying: false });
+      await wait(CONTROLS_CONSTANTS.TIMEOUT * 5);
+
+      await screen.rerender(controls({ setShowControls }));
+      await wait(CONTROLS_CONSTANTS.TIMEOUT - 1);
+      kept();
+      await wait(1);
+
+      hidden();
+    });
+  });
+
+  // The haptic tick answers the viewer's touch: the tap on the picture, and the
+  // tap behind the Android subtitle scale. The hide above does not tick.
+  describe("on a tap", () => {
+    test("show them with a haptic tick", async () => {
+      await show({ showControls: false });
+
+      await act(async () => mockGestureProps.onToggleControls());
+
+      expect(setShowControls).toHaveBeenCalledWith(true);
+      expect(hapticTick).toHaveBeenCalledTimes(1);
+    });
+
+    test("hide them with a haptic tick", async () => {
+      await show();
+
+      await act(async () => mockGestureProps.onToggleControls());
+
+      expect(setShowControls).toHaveBeenCalledWith(false);
+      expect(hapticTick).toHaveBeenCalledTimes(1);
+    });
+
+    test("hide them with a haptic tick from behind the subtitle scale", async () => {
+      jest.replaceProperty(Platform, "OS", "android");
+      await show();
+
+      await act(async () => mockSubtitleScaleProps.onBackgroundPress());
+
+      expect(setShowControls).toHaveBeenCalledWith(false);
+      expect(hapticTick).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  // The iOS dropdown is a SwiftUI Menu that reports neither opening nor
+  // closing, and an open one closes when the controls fade (upstream #1966),
+  // so there is nothing to hold the timer on. Pinned until it has a signal.
+  test("stay up on iOS, whose open menu closes with them", async () => {
+    jest.replaceProperty(Platform, "OS", "ios");
+    await show();
+
+    await wait(CONTROLS_CONSTANTS.TIMEOUT * 5);
+
+    kept();
   });
 });

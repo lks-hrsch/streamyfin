@@ -176,7 +176,7 @@ export default function DirectPlayerPage() {
     isPlaybackStoppedRef.current = true;
     setIsPlaybackStopped(true);
   }, []);
-  const [showControls, _setShowControls] = useState(true);
+  const [showControls, setShowControls] = useState(true);
   const [isPipMode, setIsPipMode] = useState(false);
   const [aspectRatio] = useState<"default" | "16:9" | "4:3" | "1:1" | "21:9">(
     "default",
@@ -233,11 +233,6 @@ export default function DirectPlayerPage() {
   const revalidateProgressCache = useInvalidatePlaybackProgressCache();
 
   const lightHapticFeedback = useHaptic("light");
-
-  const setShowControls = useCallback((show: boolean) => {
-    _setShowControls(show);
-    lightHapticFeedback();
-  }, []);
 
   const routeParams = useLocalSearchParams<
     {
@@ -1337,7 +1332,7 @@ export default function DirectPlayerPage() {
       const { isActive } = e.nativeEvent;
       setIsPipMode(isActive);
       if (isActive) {
-        _setShowControls(false);
+        setShowControls(false);
       }
     },
     [],
@@ -1354,7 +1349,7 @@ export default function DirectPlayerPage() {
   // Memoize video ref functions to prevent unnecessary re-renders
   const startPictureInPicture = useCallback(async () => {
     // Hide controls BEFORE entering PiP so the window captures a clean view
-    _setShowControls(false);
+    setShowControls(false);
     setIsPipMode(true);
     return videoRef.current?.startPictureInPicture?.();
   }, []);

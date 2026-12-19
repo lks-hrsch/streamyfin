@@ -16,6 +16,7 @@ import { useVideoContext as mockUseVideoContext } from "@/components/video-playe
 import type { Track } from "@/components/video-player/controls/types";
 import type { MpvPlayerViewProps, MpvSubtitleTrack } from "@/modules";
 import { CACHE, fakeFiles } from "@/test-utils/fileSystem";
+import { hapticTick } from "@/test-utils/haptic";
 import type { makeApi } from "@/test-utils/jellyfinApi";
 import { stubReactNative } from "@/test-utils/reactNative";
 import {
@@ -92,6 +93,7 @@ let mockPlayerProps: MpvPlayerViewProps | null = null;
 let mockPlayerMounts = 0;
 /** What the page handed the controls: the shared position and its handlers. */
 type ControlsProps = {
+  setShowControls: (shown: boolean) => void;
   progress: { get: () => number; set: (ms: number) => void };
   seek: (ms: number) => void;
   onBitrateChange?: (bitrate: number | undefined) => void;
@@ -189,7 +191,6 @@ jest.mock("@/providers/OfflineModeProvider", () => ({
   OfflineModeProvider: ({ children }: { children: React.ReactNode }) =>
     children,
 }));
-jest.mock("@/hooks/useHaptic", () => ({ useHaptic: () => mockNoop }));
 jest.mock("@/hooks/useOrientation", () => ({
   useOrientation: () => ({
     lockOrientation: mockNoop,
@@ -1350,6 +1351,19 @@ describe("direct player stop report", () => {
     } finally {
       mockParams.playbackPosition = String(RESUME_TICKS);
     }
+  });
+
+  // The controls hide themselves a few seconds after a tap (#1922): a tick
+  // with nobody touching the phone. The tap that shows or hides them ticks
+  // from the controls.
+  test("hides the controls without a haptic tick", async () => {
+    await openPlayer();
+    hapticTick.mockClear();
+    expect(mockControlsProps).not.toBeNull();
+
+    await act(async () => mockControlsProps?.setShowControls(false));
+
+    expect(hapticTick).not.toHaveBeenCalled();
   });
 
   // The synchronous read is a round trip to the audio server on iOS, which
