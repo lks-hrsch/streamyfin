@@ -10,14 +10,8 @@ import {
   getAdjacentStartTicks,
   getDefaultPlaySettings,
 } from "@/utils/jellyfin/getDefaultPlaySettings";
+import { playableQueueItems } from "@/utils/jellyfin/media/isPlayableItem";
 import { shuffle } from "@/utils/shuffle";
-
-/**
- * The entries a queue can play: a missing or unaired episode is listed by the
- * server as a "Virtual" placeholder, with no media file behind it.
- */
-export const playableQueueItems = (candidates: BaseItemDto[]): BaseItemDto[] =>
-  candidates.filter((item) => item.Id && item.LocationType !== "Virtual");
 
 interface StartQueueOptions {
   isOffline?: boolean;

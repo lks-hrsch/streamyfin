@@ -7,27 +7,12 @@ const mockSetVolume = jest.fn(async (_volume: number) => {});
 // which Metro never needs and Jest cannot resolve.
 jest.mock(
   "react-native-track-player",
-  () => ({
-    __esModule: true,
-    default: {
-      setVolume: (volume: number) => mockSetVolume(volume),
-      addEventListener: (event: string, listener: Listener) => {
-        mockListeners[event] = listener;
-        return { remove: () => {} };
-      },
-    },
-    Event: {
-      RemotePlay: "remote-play",
-      RemotePause: "remote-pause",
-      RemoteNext: "remote-next",
-      RemotePrevious: "remote-previous",
-      RemoteSeek: "remote-seek",
-      RemoteStop: "remote-stop",
-      PlaybackActiveTrackChanged: "playback-active-track-changed",
-      PlaybackState: "playback-state",
-      PlaybackProgressUpdated: "playback-progress-updated",
-    },
-  }),
+  () =>
+    jest
+      .requireActual("@/test-utils/trackPlayer")
+      .listeningTrackPlayerModule(mockListeners, {
+        setVolume: (volume: number) => mockSetVolume(volume),
+      }),
   { virtual: true },
 );
 

@@ -394,6 +394,45 @@ describe("e2e-tier1-android.yml", () => {
     });
   });
 
+  describe("the google-services.json patch", () => {
+    // The committed file names only upstream's package, so the build of a fork
+    // with its own app.json package stops in processReleaseGoogleServices.
+    test("gives prebuild's copy app.json's package before the build", () => {
+      const steps = withoutComments(workflow);
+      const patch = steps.indexOf("android/app/google-services.json >");
+      // Read inside this step: the flows' step reads app.json too, so a look at
+      // the whole workflow would pass with the fork's package hardcoded here,
+      // which breaks the build upstream.
+      expect(steps.slice(steps.lastIndexOf("- name:", patch), patch)).toContain(
+        "jq -er .expo.android.package app.json",
+      );
+      expect(patch).toBeGreaterThan(steps.indexOf("bun run prebuild"));
+      expect(patch).toBeLessThan(steps.indexOf("bun run build:android:local"));
+    });
+  });
+
+  describe("the flows' app id", () => {
+    // The flows name upstream's package, so a fork's APK, installed under its
+    // own, is "not installed" to Maestro.
+    test("is app.json's package in the checkout, before the first flow runs", () => {
+      const steps = withoutComments(workflow);
+      const rewrite = steps.indexOf('sed -i "s/^appId:');
+      const command = steps.slice(rewrite, steps.indexOf("\n", rewrite));
+      expect(command).toContain("jq -er .expo.android.package app.json");
+      const flowFolders = [
+        ...steps.matchAll(/--flow (e2e\/suites\/\S+\/flows)\//g),
+      ].map(([, folder]) => folder);
+      expect(flowFolders).not.toHaveLength(0);
+      for (const folder of flowFolders) {
+        expect(command).toContain(`${folder}/*.yml`);
+      }
+      expect(rewrite).toBeGreaterThan(
+        steps.indexOf("bun run build:android:local"),
+      );
+      expect(rewrite).toBeLessThan(steps.indexOf("e2e/bench/maestro.py"));
+    });
+  });
+
   describe("the emulator steps", () => {
     // A hung attempt that runs the job into its timeout cancels the job, and a
     // cancelled job skips the retry and the upload of the evidence.

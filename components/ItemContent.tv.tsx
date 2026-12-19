@@ -30,6 +30,8 @@ import { Image } from "@/components/common/ServerImage";
 import { Text } from "@/components/common/Text";
 import { getItemNavigation } from "@/components/common/TouchableItemRouter";
 import { GenreTags } from "@/components/GenreTags";
+import { TVLibraryIssueButton } from "@/components/seerr/tv/TVLibraryIssueButton";
+import { TVLibraryPendingRequest } from "@/components/seerr/tv/TVSeerrPendingRequest";
 import { TVEpisodeList } from "@/components/series/TVEpisodeList";
 import { TVSyncPlayButton } from "@/components/syncplay/TVSyncPlayButton";
 import { TVSimilarItems } from "@/components/TVSimilarItems";
@@ -60,7 +62,10 @@ import {
 import { useScaledTVSizes } from "@/constants/TVSizes";
 import { useScaledTVTypography } from "@/constants/TVTypography";
 import useRouter from "@/hooks/useAppRouter";
-import useDefaultPlaySettings from "@/hooks/useDefaultPlaySettings";
+import {
+  type SelectedOptions,
+  useDefaultPlayOptions,
+} from "@/hooks/useDefaultPlaySettings";
 import { useImageColorsReturn } from "@/hooks/useImageColorsReturn";
 import { useItemCollections } from "@/hooks/useItemCollections";
 import { usePlayMedia } from "@/hooks/usePlayMedia";
@@ -70,7 +75,6 @@ import { useTVOptionModal } from "@/hooks/useTVOptionModal";
 import { useTVSubtitleModal } from "@/hooks/useTVSubtitleModal";
 import { useTVThemeMusic } from "@/hooks/useTVThemeMusic";
 import { useVersionItemState } from "@/hooks/useVersionItem";
-import { useDownload } from "@/providers/DownloadProvider";
 import { apiAtom, userAtom } from "@/providers/JellyfinProvider";
 import { useOfflineMode } from "@/providers/OfflineModeProvider";
 import { useSyncPlay } from "@/providers/SyncPlayProvider";
@@ -99,14 +103,8 @@ import { formatDuration, runtimeTicksToMinutes } from "@/utils/time";
 // one on every render.
 const EMPTY_COLLECTIONS: BaseItemDto[] = [];
 
-export type SelectedOptions = {
-  bitrate: Bitrate;
-  mediaSource: MediaSourceInfo | undefined;
-  audioIndex: number | undefined;
-  subtitleIndex: number;
-  /** The file of a subtitle saved on this device, when one is picked. */
-  subtitlePath?: string;
-};
+// Where the TV's play button takes it from, as from the phone's page.
+export type { SelectedOptions };
 
 interface ItemContentTVProps {
   item?: BaseItemDto | null;
@@ -133,14 +131,6 @@ export const ItemContentTV: React.FC<ItemContentTVProps> = React.memo(
     const [user] = useAtom(userAtom);
     const isOffline = useOfflineMode();
     const { enabled: inSyncPlayGroup } = useSyncPlay();
-    const { getDownloadedItemById } = useDownload();
-    // A download pins the tracks it was pulled with, and only the record knows
-    // them: resolving against the server media source hands back an index for a
-    // stream the local file may not contain.
-    const downloadedTracks =
-      isOffline && item?.Id
-        ? getDownloadedItemById(item.Id)?.userData
-        : undefined;
     const { settings } = useSettings();
     const insets = useSafeAreaInsets();
     const router = useRouter();
@@ -152,6 +142,11 @@ export const ItemContentTV: React.FC<ItemContentTVProps> = React.memo(
 
     // Auto-play theme music (handles fade in/out and cleanup)
     useTVThemeMusic(item?.Id);
+
+    // Where the focus goes back to once a Seerr decision took its button.
+    const [playButtonRef, setPlayButtonRef] = useState<ViewInstance | null>(
+      null,
+    );
 
     // State for first episode card ref (used for focus guide)
     const [_firstEpisodeRef, setFirstEpisodeRef] =
@@ -203,12 +198,10 @@ export const ItemContentTV: React.FC<ItemContentTVProps> = React.memo(
       ? getPlayingRunTimeTicks(item, versionItem)
       : undefined;
 
-    const {
-      defaultAudioIndex,
-      defaultBitrate,
-      defaultMediaSource,
-      defaultSubtitleIndex,
-    } = useDefaultPlaySettings(itemWithSources ?? item, settings);
+    const defaultOptions = useDefaultPlayOptions(
+      itemWithSources ?? item,
+      settings,
+    );
 
     const logoUrl = useMemo(
       () =>
@@ -220,20 +213,8 @@ export const ItemContentTV: React.FC<ItemContentTVProps> = React.memo(
 
     // Set default play options
     useEffect(() => {
-      setSelectedOptions(() => ({
-        bitrate: defaultBitrate,
-        mediaSource: defaultMediaSource ?? undefined,
-        subtitleIndex:
-          downloadedTracks?.subtitleStreamIndex ?? defaultSubtitleIndex ?? -1,
-        audioIndex: downloadedTracks?.audioStreamIndex ?? defaultAudioIndex,
-      }));
-    }, [
-      defaultAudioIndex,
-      defaultBitrate,
-      defaultSubtitleIndex,
-      defaultMediaSource,
-      downloadedTracks,
-    ]);
+      setSelectedOptions(defaultOptions);
+    }, [defaultOptions]);
 
     const playMedia = usePlayMedia();
 
@@ -852,6 +833,7 @@ export const ItemContentTV: React.FC<ItemContentTVProps> = React.memo(
                     onPress={handlePlay}
                     hasTVPreferredFocus
                     variant='primary'
+                    refSetter={setPlayButtonRef}
                   >
                     <Ionicons
                       name='play'
@@ -892,6 +874,7 @@ export const ItemContentTV: React.FC<ItemContentTVProps> = React.memo(
                 {!isOffline && item.Type !== "Program" && (
                   <TVSyncPlayButton items={[item]} title={item.Name} />
                 )}
+                <TVLibraryIssueButton item={item} />
               </View>
 
               {/* Playback options */}
@@ -993,6 +976,16 @@ export const ItemContentTV: React.FC<ItemContentTVProps> = React.memo(
                     (userData?.PlaybackPositionTicks || 0) / runTimeTicks
                   }
                   fillColor='#FFFFFF'
+                />
+              )}
+
+              {/* A Seerr card opens a movie the library holds here, not on
+                  Seerr's page: a 4K request can still wait for it. */}
+              {item.Type === "Movie" && !isOffline && (
+                <TVLibraryPendingRequest
+                  item={item}
+                  fallbackFocus={playButtonRef}
+                  style={{ marginTop: scaleSize(20) }}
                 />
               )}
             </View>

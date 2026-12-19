@@ -12,6 +12,7 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
+import { TVMissingFromCollection } from "@/components/collections/TVMissingFromCollection";
 import { Text } from "@/components/common/Text";
 import { getItemNavigation } from "@/components/common/TouchableItemRouter";
 import { TVFilterButton } from "@/components/tv";
@@ -419,7 +420,14 @@ export function TVCollectionContent({
           </View>
         }
         ListFooterComponent={
-          isFetchNextPageError ? <TVGridRetry onRetry={retry} /> : undefined
+          <>
+            {isFetchNextPageError && <TVGridRetry onRetry={retry} />}
+            <TVMissingFromCollection
+              collection={collection}
+              inset={TVPadding.scale}
+              gap={TV_ITEM_GAP}
+            />
+          </>
         }
         removeClippedSubviews={false}
         initialNumToRender={3}

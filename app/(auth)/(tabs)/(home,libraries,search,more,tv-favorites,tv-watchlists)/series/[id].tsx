@@ -19,23 +19,29 @@ import { Image } from "@/components/common/ServerImage";
 import { DownloadItems } from "@/components/DownloadItem";
 import { ParallaxScrollView } from "@/components/ParallaxPage";
 import { SimilarItems } from "@/components/SimilarItems";
+import { SeerrMissingSeasons } from "@/components/seerr/SeerrMissingSeasons";
 import { NextUp } from "@/components/series/NextUp";
 import {
   SeasonPicker,
   seasonIndexAtom,
 } from "@/components/series/SeasonPicker";
+import { SeriesCast } from "@/components/series/SeriesCast";
 import { SeriesHeader } from "@/components/series/SeriesHeader";
+import { SeriesPlayRow } from "@/components/series/SeriesPlayRow";
 import { TVSeriesPage } from "@/components/series/TVSeriesPage";
 import { useSeriesQueries } from "@/components/series/useSeriesQueries";
 import { SyncPlayButton } from "@/components/syncplay/SyncPlayButton";
 import { LOGO_HEIGHT } from "@/constants/Images";
 import { useLeaveWhenGone } from "@/hooks/useLeaveWhenGone";
-import { playableQueueItems, useShuffleQueue } from "@/hooks/useShuffleQueue";
+import { useShuffleQueue } from "@/hooks/useShuffleQueue";
 import { apiAtom } from "@/providers/JellyfinProvider";
 import { OfflineModeProvider } from "@/providers/OfflineModeProvider";
 import { getItemImageUrl } from "@/utils/jellyfin/image/getItemImageUrl";
+import { playableQueueItems } from "@/utils/jellyfin/media/isPlayableItem";
 import { storage } from "@/utils/mmkv";
 import { getSeriesPlaybackTarget } from "@/utils/seriesPlaybackTarget";
+
+// The cast row is covered by components/series/seriesPage.test.tsx.
 
 // Height of the backdrop header, in layout points.
 const HEADER_HEIGHT = 400;
@@ -243,13 +249,30 @@ const page: React.FC = () => {
       >
         <View className='flex flex-col pt-4'>
           <SeriesHeader item={item} />
+          {/* The episode the series is at, played from here: Next up's
+              card only opened its page. Covered by
+              components/series/SeriesPlayRow.test.tsx. */}
+          <SeriesPlayRow
+            item={item}
+            episodes={allEpisodes}
+            isLoading={isLoading}
+          />
           {!isOffline && (
             <View className='mb-4'>
               <NextUp seriesId={seriesId} />
             </View>
           )}
+          {/* Seerr is a server: nothing to ask it offline. */}
+          {!isOffline && (
+            <SeerrMissingSeasons item={item} episodes={allEpisodes} />
+          )}
           {allEpisodes !== undefined && (
             <SeasonPicker item={item} initialSeasonIndex={initialSeasonIndex} />
+          )}
+          {/* Mounted with the season list, so its request goes out once the
+              page's own have answered. Offline it draws nothing. */}
+          {allEpisodes !== undefined && (
+            <SeriesCast item={item} className='mt-4' />
           )}
           {!isOffline && <SimilarItems item={item} className='mt-4' />}
         </View>

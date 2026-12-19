@@ -18,6 +18,7 @@ import { useTranslation } from "react-i18next";
 import { FlatList, Platform, useWindowDimensions, View } from "react-native";
 import { posterGridColumns } from "@/components/cards/posterGridColumns";
 import { useCardGrid } from "@/components/cards/useCardGrid";
+import { MissingFromCollection } from "@/components/collections/MissingFromCollection";
 import { TVCollectionContent } from "@/components/collections/TVCollectionContent";
 import { Text } from "@/components/common/Text";
 import { FilterButton } from "@/components/filters/FilterButton";
@@ -425,6 +426,7 @@ const page: React.FC = () => {
         }}
         onEndReachedThreshold={0.5}
         ListHeaderComponent={ListHeaderComponent}
+        ListFooterComponent={<MissingFromCollection collection={collection} />}
         contentContainerStyle={{ paddingBottom: 24 }}
         ItemSeparatorComponent={() => <View style={{ height: grid.rowGap }} />}
       />

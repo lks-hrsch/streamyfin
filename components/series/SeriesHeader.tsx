@@ -1,6 +1,7 @@
 import type { BaseItemDto } from "@jellyfin/sdk/lib/generated-client";
 import { useMemo } from "react";
 import { View } from "react-native";
+import { LibraryIssueButton } from "@/components/seerr/LibraryIssueButton";
 import { Text } from "../common/Text";
 import { ItemCredits } from "../item/ItemCredits";
 import { Ratings } from "../Ratings";
@@ -74,6 +75,10 @@ export const SeriesHeader = ({ item }: Props) => {
       </View>
       <Text>{item?.Overview}</Text>
       <ItemCredits people={item.People} className='mt-4' />
+      {/* The issue report for the series as a whole, as Seerr's page had
+          it: a Seerr card opens a library series here. Nothing offline or
+          without Seerr. */}
+      <LibraryIssueButton item={item} style={{ marginTop: 16 }} />
     </View>
   );
 };

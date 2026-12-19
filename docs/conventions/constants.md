@@ -35,7 +35,7 @@ cadence meant knowing both existed, and nothing would have failed if only one ha
 | `constants/TVSizes.ts` | TV poster sizes, gaps, padding, animation timings, how close to the end a growing grid asks for more, where Android TV's top tab bar ends |
 | `constants/TVLaunch.ts` | Android TV launch background color, logo dp size and asset path shared by `plugins/withAndroidTVLaunchBackground.ts` and `components/tv/TVLaunchCover.tsx` |
 | `constants/TVTypography.ts` | TV type scale and the `useScaledTVTypography` hook |
-| `constants/TVSheet.ts` | How TV sheets come in: backdrop fade, slide, and the delays before their cards mount and take focus |
+| `constants/TVSheet.ts` | How TV sheets come in: backdrop fade, slide, and the delays before their cards mount and take focus; and how long a page waits after one closes before it takes the focus back |
 | `constants/TVPosterSizes.ts` | TV poster size keys |
 | `constants/TVDetailLayout.ts` | A TV detail page's layout shares of the window: the poster beside the header, the overview's widest, the header's lowest, which the loading skeleton reads too |
 | `constants/LiveTVGuide.ts` | The phone's Live TV guide: an hour's width, the channel column, and how far before a program's end its pinned title stops |
@@ -47,6 +47,8 @@ cadence meant knowing both existed, and nothing would have failed if only one ha
 | `constants/Audiobooks.ts` | Audiobook player policy: the skip, speed and sleep timer choices and their defaults, the sleep fade, how far a resume rewinds after a pause of each length, how close to a part's end its queue ending counts as the end, when previous chapter restarts the one playing, how often progress is saved, when the server's point counts as another device's and how long a pause lasts before a resume asks for it, how many positions saved while a sync runs it sends in turn, the library page size and row length, the fields a library list and a book's detail ask for, how many files of a book one request reads the detail of, the cap on caching the next part, and the storage keys of progress, session, downloads and bookmarks |
 | `constants/Streamystats.ts` | Streamystats server: how long a watchlists request waits for an answer, and how many times a refresh behind lists already shown is retried |
 | `constants/Search.ts` | Library search: results asked for per section, the person types the People section leaves out, a studio page's size |
+| `constants/Persons.ts` | A person's page: how many of their films and series it asks the library for, and how many of their episodes it reads for the series they are only in through them |
+| `constants/SeerrLibrarySearch.ts` | Seerr's search under the library's results: how long its first page is reused before Seerr is asked again, and how many of the library's titles it is checked against |
 | `constants/Inactivity.ts` | The TV inactivity sign-out's storage key for the last activity |
 | `constants/StillWatching.ts` | The "Still watching?" presets, jellyfin-web 12's episode counts and session minutes |
 | `constants/Sentry.ts` | Error reporting policy: which builds report, the per session dedupe cap, the failure storm window |
@@ -55,6 +57,7 @@ cadence meant knowing both existed, and nothing would have failed if only one ha
 | `constants/Upcoming.ts` | Upcoming episodes: how many are asked per request, on the screen and in the home row |
 | `constants/Hero.ts` | The home hero cards: the largest font scale they follow on a phone, and the window width from which they follow the system's |
 | `constants/TVDiscovery.ts` | TV home screen tiles: Top Shelf and Android TV recommendations (play link lookup timeout) |
+| `constants/People.ts` | The people of an item: how long a cast row's credits are trusted |
 | `constants/Recommendations.ts` | Similar item rows: how many items a detail page asks the server for, and for which kinds of item |
 | `constants/Notifications.ts` | Push notifications: the plugin route a device registers at and is deleted from on sign out |
 | `constants/QuickConnect.ts` | Quick Connect: how long a code stays valid, the wait between two polls of it, how long one request may take, and how long the login waits before opening the browser again |
@@ -78,6 +81,9 @@ networking). Do not let `Values.ts` become the place where everything lands.
   part of the change you are already making.
 - Platform branches are fine inside a constant (`TAB_HEIGHT` does it) as long as callers
   stay unaware.
+- A threshold only native code reads stays in that native file, named and commented next to
+  its siblings (`surfaceDragEdgeInset`, `TVRemotePanGate.deadZonePoints`): in `constants/`
+  it would have no reader.
 
 ## When you touch a file that still has magic literals
 

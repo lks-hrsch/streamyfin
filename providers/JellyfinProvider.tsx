@@ -356,9 +356,12 @@ export const JellyfinProvider: React.FC<{ children: ReactNode }> = ({
     const interceptorId = api.axiosInstance.interceptors.response.use(
       (response) => response,
       (error) => {
-        // A request sent before the session was left can come back after the
-        // next one is in, through this interceptor still.
-        if (endsSession(error) && !leftTokensRef.current.has(token)) {
+        // A request of a session that was left can answer after the next one is in.
+        if (
+          endsSession(error) &&
+          !leftTokensRef.current.has(token) &&
+          store.get(apiAtom)?.accessToken === token
+        ) {
           handleSessionExpired();
         }
         return Promise.reject(error);

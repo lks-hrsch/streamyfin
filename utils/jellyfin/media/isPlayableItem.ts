@@ -119,3 +119,12 @@ export const canPlayInRemoteSession = (
   item: Pick<BaseItemDto, "Type" | "MediaType" | "LocationType">,
 ): boolean =>
   isPlayableItem(item) || (!!item.Type && SERVER_EXPANDED_KINDS.has(item.Type));
+
+/**
+ * The entries a queue can play: a missing or unaired episode is listed by the
+ * server as a "Virtual" placeholder, with no media file behind it.
+ */
+export const playableQueueItems = (
+  candidates: readonly BaseItemDto[],
+): BaseItemDto[] =>
+  candidates.filter((item) => item.Id && item.LocationType !== "Virtual");

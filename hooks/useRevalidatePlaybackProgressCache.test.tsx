@@ -57,6 +57,23 @@ describe("useInvalidatePlaybackProgressCache", () => {
     expect(client.getQueryState(unrelatedKey)?.isInvalidated).toBe(false);
   });
 
+  // The series page's Play row names the episode the series is at from
+  // these, and the page stays mounted under the player: without this, after
+  // a stop it still named the episode just watched, with its old resume
+  // point, while Next up below had moved on.
+  test("marks every episode list of a series page for a refetch", async () => {
+    // No garbage collection timer: it keeps Jest from exiting.
+    const client = new QueryClient({
+      defaultOptions: { queries: { gcTime: Number.POSITIVE_INFINITY } },
+    });
+    const episodesKey = ["AllEpisodes", "series-1", false, "online"];
+    client.setQueryData(episodesKey, [{ Id: "episode-1" }]);
+
+    await revalidateWith(client);
+
+    expect(client.getQueryState(episodesKey)?.isInvalidated).toBe(true);
+  });
+
   // The local progress is shared by every account on the device: a pull to
   // refresh or a Home mount right after another user signed in used to send
   // the previous user's offline progress into this one. Only the offline

@@ -35,6 +35,13 @@ jest.mock("@shopify/flash-list", () => ({
 jest.mock("@/components/cards/CardArtwork", () => ({
   CardArtwork: () => null,
 }));
+// Seerr's rows under the grid have specs of their own.
+jest.mock("@/components/collections/MissingFromCollection", () => ({
+  MissingFromCollection: () => null,
+}));
+jest.mock("@/components/collections/TVMissingFromCollection", () => ({
+  TVMissingFromCollection: () => null,
+}));
 jest.mock("@/components/common/ItemActionSheetHost", () => ({
   ItemActionSheetHost: () => null,
 }));

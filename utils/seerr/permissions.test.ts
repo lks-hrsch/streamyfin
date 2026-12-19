@@ -1,4 +1,10 @@
-import { canSeeRecentlyAdded, hasPermission, Permission } from "./permissions";
+import {
+  canCreateIssues,
+  canManageRequests,
+  canSeeRecentlyAdded,
+  hasPermission,
+  Permission,
+} from "./permissions";
 
 describe("hasPermission", () => {
   test("lets an administrator through whatever is asked", () => {
@@ -68,5 +74,43 @@ describe("canSeeRecentlyAdded", () => {
   test("hides it from someone who may only request", () => {
     expect(canSeeRecentlyAdded(Permission.REQUEST)).toBe(false);
     expect(canSeeRecentlyAdded(0)).toBe(false);
+  });
+});
+
+// Seerr's own rule for POST /issue: either permission will do. The Seerr
+// page offered its report button to everyone, and anyone else filled in the
+// sheet to be refused with a 403.
+describe("canCreateIssues", () => {
+  test("takes an issue from those who may create or manage issues", () => {
+    expect(canCreateIssues(Permission.CREATE_ISSUES)).toBe(true);
+    expect(canCreateIssues(Permission.MANAGE_ISSUES)).toBe(true);
+    expect(canCreateIssues(Permission.ADMIN)).toBe(true);
+    expect(canCreateIssues(Permission.REQUEST | Permission.CREATE_ISSUES)).toBe(
+      true,
+    );
+  });
+
+  test("refuses everyone else", () => {
+    expect(canCreateIssues(Permission.REQUEST | Permission.VIEW_ISSUES)).toBe(
+      false,
+    );
+    expect(canCreateIssues(Permission.NONE)).toBe(false);
+    // No Seerr user signed in.
+    expect(canCreateIssues(undefined)).toBe(false);
+  });
+});
+
+// Approve and decline show for those who decide on requests only: anyone
+// else would press them to be refused.
+describe("canManageRequests", () => {
+  test("lets those who manage requests decide, administrators included", () => {
+    expect(canManageRequests(Permission.MANAGE_REQUESTS)).toBe(true);
+    expect(canManageRequests(Permission.ADMIN)).toBe(true);
+  });
+
+  test("refuses everyone else", () => {
+    expect(canManageRequests(Permission.REQUEST)).toBe(false);
+    // No Seerr user signed in.
+    expect(canManageRequests(undefined)).toBe(false);
   });
 });

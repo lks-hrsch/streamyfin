@@ -10,6 +10,7 @@ import {
 } from "react-native";
 import { toast } from "sonner-native";
 import { Text } from "@/components/common/Text";
+import { POSTER_ASPECT_RATIO } from "@/constants/Values";
 import useRouter from "@/hooks/useAppRouter";
 import { useNetworkAwareQueryClient } from "@/hooks/useNetworkAwareQueryClient";
 import { useDownload } from "@/providers/DownloadProvider";
@@ -19,6 +20,13 @@ import { JobStatus } from "@/providers/Downloads/types";
 import { estimateTranscodeSize } from "@/utils/downloadSize";
 import { storage } from "@/utils/mmkv";
 import { formatTimeString } from "@/utils/time";
+
+// Width and ratio both come from style, not classes: the ratio needs a definite
+// width to give a height, and release builds have been seen to drop classes
+// (#2125) or keep one empty (#2253). Without the ratio the box has no height of
+// its own: the image's 100% height follows the row, so the box and the card grow
+// with the text beside it.
+const THUMBNAIL_WIDTH = 56;
 
 const bytesToMB = (bytes: number) => {
   return bytes / 1024 / 1024;
@@ -37,7 +45,7 @@ interface DownloadCardProps extends TouchableOpacityProps {
 
 export const DownloadCard = ({ process, ...props }: DownloadCardProps) => {
   const { t } = useTranslation();
-  const { cancelDownload } = useDownload();
+  const { cancelDownload, resumeDownload } = useDownload();
   const router = useRouter();
   const queryClient = useNetworkAwareQueryClient();
   const isStalled = useDownloadStalled(process);
@@ -88,6 +96,7 @@ export const DownloadCard = ({ process, ...props }: DownloadCardProps) => {
   ]);
 
   const isTranscoding = process?.isTranscoding || false;
+  const isPaused = process?.status === "paused";
 
   const downloadedAmount = useMemo(() => {
     if (!process?.bytesDownloaded) return null;
@@ -120,9 +129,11 @@ export const DownloadCard = ({ process, ...props }: DownloadCardProps) => {
     return null;
   }
 
+  // A paused download waits for the network: its last speed and ETA are stale.
+  const isMoving = !isStalled && !isPaused;
   const activeSpeed =
-    !isStalled && (process.speed ?? 0) > 0 ? process.speed : undefined;
-  const activeEta = !isStalled ? eta : null;
+    isMoving && (process.speed ?? 0) > 0 ? process.speed : undefined;
+  const activeEta = isMoving ? eta : null;
 
   return (
     <TouchableOpacity
@@ -143,7 +154,17 @@ export const DownloadCard = ({ process, ...props }: DownloadCardProps) => {
       )}
 
       {/* Action buttons in bottom right corner */}
-      <View className='absolute bottom-2 right-2 flex flex-row items-center z-10'>
+      <View className='absolute bottom-2 right-2 flex flex-row items-center gap-x-2 z-10'>
+        {isPaused && (
+          <TouchableOpacity
+            onPress={() => resumeDownload(process.id)}
+            accessibilityRole='button'
+            accessibilityLabel={t("home.downloads.resume_download")}
+            className='p-2 bg-neutral-800 rounded-full'
+          >
+            <Ionicons name='play' size={20} color='white' />
+          </TouchableOpacity>
+        )}
         <TouchableOpacity
           onPress={() => handleDelete(process.id)}
           className='p-2 bg-neutral-800 rounded-full'
@@ -155,7 +176,14 @@ export const DownloadCard = ({ process, ...props }: DownloadCardProps) => {
       <View className='px-3 py-1.5 flex flex-col w-full'>
         <View className='flex flex-row items-center w-full'>
           {base64Image && (
-            <View className='w-14 aspect-[10/15] rounded-lg overflow-hidden mr-4'>
+            <View
+              testID='download-thumbnail'
+              className='rounded-lg overflow-hidden mr-4'
+              style={{
+                width: THUMBNAIL_WIDTH,
+                aspectRatio: POSTER_ASPECT_RATIO,
+              }}
+            >
               <Image
                 source={{
                   uri: `data:image/jpeg;base64,${base64Image}`,
@@ -183,9 +211,17 @@ export const DownloadCard = ({ process, ...props }: DownloadCardProps) => {
               </View>
             )}
 
+            {isPaused && (
+              <View className='bg-amber-600/20 px-2 py-0.5 rounded-md mt-1 self-start'>
+                <Text className='text-xs text-amber-400'>
+                  {t("home.downloads.paused_waiting_for_connection")}
+                </Text>
+              </View>
+            )}
+
             {/* Row 1: Progress + Downloaded/Total */}
             <View className='flex flex-row items-center gap-x-2 mt-1.5'>
-              {sanitizedProgress === 0 ? (
+              {sanitizedProgress === 0 && !isPaused ? (
                 <ActivityIndicator size={"small"} color={"white"} />
               ) : (
                 <Text className='text-xs font-semibold'>

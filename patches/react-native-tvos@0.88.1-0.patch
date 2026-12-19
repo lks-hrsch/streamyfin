@@ -1,0 +1,49 @@
+diff --git a/Libraries/Components/ScrollView/ScrollView.js b/Libraries/Components/ScrollView/ScrollView.js
+index 5e22a1a785e76854be60baab47dffe7ea692a470..fb7c7b7ab3232308fbcf84178c996542dd13db11 100644
+--- a/Libraries/Components/ScrollView/ScrollView.js
++++ b/Libraries/Components/ScrollView/ScrollView.js
+@@ -55,6 +55,32 @@ import nullthrows from 'nullthrows';
+ import * as React from 'react';
+ import {cloneElement} from 'react';
+ 
++/**
++ * Streamyfin: the first macOS on which a Mac idiom app may use
++ * UIRefreshControl. Before it, UIKit throws the moment one is attached to a
++ * scroll view (`_throwForUnsupportedMacIdiomBehaviorWithReason:`), and the
++ * uncaught exception ends the app: the Mac build crashed on macOS 15 as soon
++ * as Home mounted its pull to refresh. Apple lists the support among UIKit's
++ * June 2026 updates; macOS 26 is not known to have it, so it stays off there.
++ */
++const MAC_IDIOM_REFRESH_CONTROL_MIN_MACOS = 27;
++
++/**
++ * Streamyfin: whether a scroll view may carry a RefreshControl here.
++ * Everything but the Mac build may. The Mac build runs in the Mac idiom, where
++ * Platform.Version is the macOS version (27.2 on macOS 27.2); a version that
++ * does not parse counts as too old, since guessing wrong crashes the app.
++ */
++function isRefreshControlSupported(): boolean {
++  if (Platform.OS !== 'ios' || !Platform.isMacCatalyst) {
++    return true;
++  }
++  const major = Number.parseInt(String(Platform.Version), 10);
++  return (
++    Number.isFinite(major) && major >= MAC_IDIOM_REFRESH_CONTROL_MIN_MACOS
++  );
++}
++
+ /*
+  * iOS scroll event timing nuances:
+  * ===============================
+@@ -1981,9 +2007,10 @@ class ScrollView extends React.Component<ScrollViewProps, ScrollViewState> {
+       if (Platform.OS === 'ios') {
+         // On iOS the RefreshControl is a child of the ScrollView.
+         // tvOS lacks native support for RefreshControl, so don't include it in that case
++        // Streamyfin: nor does the Mac idiom before macOS 27, where attaching it crashes
+         return (
+           <NativeScrollView {...props} ref={scrollViewRef}>
+-            {Platform.isTV ? null : refreshControl}
++            {Platform.isTV || !isRefreshControlSupported() ? null : refreshControl}
+             {contentContainer}
+           </NativeScrollView>
+         );

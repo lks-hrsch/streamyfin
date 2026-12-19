@@ -10,6 +10,7 @@ const mockItem: { current: BaseItemDto } = { current: {} };
 
 jest.mock("expo-router", () => ({
   useLocalSearchParams: () => ({ personId: "person-1" }),
+  useSegments: () => ["(auth)", "(tabs)", "(home)", "persons", "[personId]"],
 }));
 jest.mock(
   "@/providers/JellyfinProvider",
@@ -51,6 +52,18 @@ jest.mock("@/components/persons/TVActorPage", () => ({
 }));
 jest.mock("@/components/home/InfiniteScrollingCollectionList", () => ({
   InfiniteScrollingCollectionList: () => null,
+}));
+// The fork's filmography (#46): the rows pull in the card action sheet and,
+// through it, the download provider; the profile asks Seerr and Wikidata.
+jest.mock("@/components/persons/PersonFilmographyRow", () => ({
+  PersonFilmographyRow: () => null,
+}));
+jest.mock("@/hooks/usePersonProfile", () => ({
+  usePersonProfile: () => ({
+    facts: {},
+    filmography: { movies: [], shows: [] },
+    isLoading: false,
+  }),
 }));
 
 const renderPage = async (item: BaseItemDto) => {

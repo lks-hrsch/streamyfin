@@ -1,7 +1,8 @@
 import type { BaseItemDto } from "@jellyfin/sdk/lib/generated-client/models";
-import { getItemNavigation, itemRouter } from "./TouchableItemRouter";
+import { itemRouter } from "./TouchableItemRouter";
 
-// Only the two route resolvers are under test, not the pressable around them.
+// Only the string route resolver is under test, not the pressable around it;
+// getItemNavigation has its own spec (utils/itemNavigation.test.ts).
 jest.mock("@/hooks/useAppRouter", () => ({
   __esModule: true,
   default: () => ({ push: () => {} }),
@@ -16,21 +17,8 @@ describe("a studio's route", () => {
   // Without its own route a studio fell through to the item page, which has
   // nothing to show for one.
   test("opens the studio's titles rather than an item page", () => {
-    expect(getItemNavigation(studio, "(search)")).toEqual({
-      pathname: "/studios/[studioId]",
-      params: { studioId: "studio-1" },
-    });
     expect(itemRouter(studio, "(search)")).toBe(
       "/(auth)/(tabs)/(search)/studios/studio-1",
     );
-  });
-
-  test("leaves a person on the person page", () => {
-    expect(
-      getItemNavigation({ Id: "person-1", Type: "Person" }, "(search)"),
-    ).toEqual({
-      pathname: "/persons/[personId]",
-      params: { personId: "person-1" },
-    });
   });
 });

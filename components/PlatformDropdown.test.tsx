@@ -36,6 +36,9 @@ jest.mock("@expo/ui/swift-ui/modifiers", () => ({
   menuOrder: (order: string) => ({ menuOrder: order }),
   accessibilityLabel: (label: string) => ({ accessibilityLabel: label }),
   accessibilityValue: (value: string) => ({ accessibilityValue: value }),
+  menuStyle: (style: string) => ({ menuStyle: style }),
+  buttonStyle: (style: string) => ({ buttonStyle: style }),
+  menuIndicator: (visibility: string) => ({ menuIndicator: visibility }),
 }));
 jest.mock("@/providers/GlobalModalProvider", () => ({
   useGlobalModal: () => ({
@@ -213,5 +216,55 @@ describe("PlatformDropdown on Android", () => {
     expect(screen.getByLabelText("Salon").props.accessibilityValue).toEqual({
       text: "First",
     });
+  });
+});
+
+describe("PlatformDropdown on the Mac", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    Object.defineProperty(Platform, "isMacCatalyst", {
+      value: true,
+      configurable: true,
+    });
+  });
+  afterEach(() => {
+    Object.defineProperty(Platform, "isMacCatalyst", {
+      value: false,
+      configurable: true,
+    });
+  });
+
+  // The Mac's default menu style is a bordered pull-down button that shows
+  // only text or an image from its label, so the React Native trigger drew as
+  // an empty pill with a chevron.
+  test("lets the trigger draw itself instead of a system pull-down button", async () => {
+    await render(
+      <PlatformDropdown groups={groups} trigger={<Text>Pick</Text>} />,
+    );
+
+    expect(mockMenu).toHaveBeenCalledWith(
+      expect.objectContaining({
+        modifiers: [
+          { menuOrder: "fixed" },
+          { menuStyle: "button" },
+          { buttonStyle: "plain" },
+          { menuIndicator: "hidden" },
+        ],
+      }),
+    );
+  });
+
+  test("keeps the iOS menu as it is, items in the given order", async () => {
+    Object.defineProperty(Platform, "isMacCatalyst", {
+      value: false,
+      configurable: true,
+    });
+    await render(
+      <PlatformDropdown groups={groups} trigger={<Text>Pick</Text>} />,
+    );
+
+    expect(mockMenu.mock.calls[0][0].modifiers).toEqual([
+      { menuOrder: "fixed" },
+    ]);
   });
 });

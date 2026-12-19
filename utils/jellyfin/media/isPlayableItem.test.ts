@@ -3,6 +3,7 @@ import {
   canPlayInRemoteSession,
   hasNoSource,
   isPlayableItem,
+  playableQueueItems,
   unplayableReasonKey,
 } from "./isPlayableItem";
 
@@ -209,5 +210,19 @@ describe("unplayableReasonKey", () => {
     expect(unplayableReasonKey({ Type: "Book" })).toBe(
       "player.unsupported_item_type",
     );
+  });
+});
+
+describe("playableQueueItems", () => {
+  // The server lists a missing or unaired episode as a "Virtual" placeholder
+  // with no file behind it: a queue or a Play that picked one failed.
+  test("leaves out placeholders and entries without an id", () => {
+    expect(
+      playableQueueItems([
+        { Id: "on-disk", LocationType: "FileSystem" },
+        { Id: "missing", LocationType: "Virtual" },
+        { Name: "no id" },
+      ]).map((item) => item.Id),
+    ).toEqual(["on-disk"]);
   });
 });

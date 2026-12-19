@@ -12,8 +12,9 @@
  * control, so it is validated and copied into a whitelisted shape before any
  * of it reaches markdown.
  */
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
+import { OWN_SCENARIOS_NOTE } from "./reassure-baseline";
 
 /** A change under this many milliseconds is timer noise, whatever its percentage. */
 export const MIN_DURATION_DIFF_MS = 1;
@@ -99,6 +100,11 @@ export interface ReportOptions {
   headSha?: string;
   runUrl?: string;
   control?: unknown;
+  /**
+   * What `reassure-baseline.ts` left in `OWN_SCENARIOS_NOTE`: the commit it
+   * measured with that commit's own scenarios, when the PR's could not run there.
+   */
+  ownScenariosNote?: string;
 }
 
 const isPlainObject = (value: unknown): value is Record<string, unknown> =>
@@ -506,6 +512,11 @@ export const buildReport = (
   const { headSha, runUrl } = validateOptions(options);
   const control =
     options.control === undefined ? undefined : controlDiffs(options.control);
+  // A note names its base, so one left in `.reassure/` by an earlier run never
+  // speaks for this baseline.
+  const baseRanOwnScenarios =
+    options.ownScenariosNote !== undefined &&
+    options.ownScenariosNote === output.metadata?.baseline?.commitHash;
 
   const real = output.significant.filter((entry) =>
     isRealDurationChange(entry, control),
@@ -639,6 +650,12 @@ export const buildReport = (
     "",
     comparison,
     "",
+    ...(baseRanOwnScenarios
+      ? [
+          "⚠️ This PR's scenarios do not all run on the base, so the base was measured with its own scenarios and test doubles: a change below can come from those as well as from the code.",
+          "",
+        ]
+      : []),
     ...sections.flatMap((section) => renderSection(section, rowCap)),
     ...renderNotable(rowCap),
     ...(highVarianceRows
@@ -759,6 +776,9 @@ if (require.main === module) {
           ...(control === undefined
             ? {}
             : { control: JSON.parse(readFileSync(control, "utf8")) }),
+          ownScenariosNote: existsSync(OWN_SCENARIOS_NOTE)
+            ? readFileSync(OWN_SCENARIOS_NOTE, "utf8").trim()
+            : undefined,
         });
     mkdirSync(dirname(output), { recursive: true });
     writeFileSync(output, report);

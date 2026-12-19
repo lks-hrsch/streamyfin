@@ -1,9 +1,8 @@
-import { fireEvent, render, screen } from "@testing-library/react-native";
+import { render, screen } from "@testing-library/react-native";
 import type React from "react";
 import "@/augmentations";
 import Page from "@/app/(auth)/(tabs)/(home,libraries,search,more,tv-favorites,tv-watchlists)/seerr/page";
 import { QueryWrapper } from "@/test-utils/queryWrapper";
-import { appRouter } from "@/test-utils/stubModules";
 import { MediaType, type TvDetails } from "@/utils/seerr/types";
 
 // The route of a "Request more" arrival: lightweight params, with no
@@ -148,17 +147,6 @@ describe("Seerr page on a lightweight Request-more arrival", () => {
       await screen.findByText("Follows four boys in a small Colorado town."),
     ).toBeTruthy();
     expect(await screen.findByText("85%")).toBeTruthy();
-  });
-
-  test("plays within the tab group the page was opened from", async () => {
-    await renderPage();
-
-    await fireEvent.press(await screen.findByText("common.play"));
-
-    expect(appRouter.push).toHaveBeenCalledWith({
-      pathname: "/(auth)/(tabs)/(more)/series/[id]",
-      params: { id: "jf-1" },
-    });
   });
 
   // The provisional offer reads the specials off until /settings/public

@@ -17,7 +17,10 @@ const { Button, Host } = Platform.isTV
 const {
   accessibilityLabel: menuAccessibilityLabel,
   accessibilityValue: menuAccessibilityValue,
+  buttonStyle,
   disabled,
+  menuIndicator,
+  menuStyle,
 } = Platform.isTV
   ? ({} as typeof import("@expo/ui/swift-ui/modifiers"))
   : require("@expo/ui/swift-ui/modifiers");
@@ -269,6 +272,13 @@ const PlatformDropdownComponent = ({
       // pointerEvents='none' on the wrapper stops the touch, but SwiftUI still
       // shows the menu as enabled; the modifier dims it.
       ...(isDisabled ? [disabled(true)] : []),
+      // The Mac's default menu style is a bordered pull-down button that
+      // keeps only text or an image from its label, so the trigger drew as an
+      // empty pill with a chevron. A plain button style lets the trigger draw
+      // itself, as it does on iOS.
+      ...(Platform.isMacCatalyst
+        ? [menuStyle("button"), buttonStyle("plain"), menuIndicator("hidden")]
+        : []),
     ];
     // @expo/ui's <Host> can't size to content, so an in-flow invisible copy of
     // the trigger sizes the wrapper while the Host overlays the real Menu.
