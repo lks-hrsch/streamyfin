@@ -24,6 +24,8 @@ internal class MpvLoadGenerations {
     @Volatile private var active = 0L
     // The generation whose file mpv started and has not dropped since; 0 for none.
     private var started = 0L
+    // The load whose failure was reported, so the idle and the load timer report it once.
+    private var failed = 0L
 
     /** Main thread, as load() starts. */
     fun begin(): Long = synchronized(lock) { (++requested).also { underWay = it } }
@@ -106,9 +108,18 @@ internal class MpvLoadGenerations {
      * every client in 0.41 and 0.42; check it again on an mpv upgrade.
      */
     fun onIdle(): Long? = synchronized(lock) {
-        val dropped = started.takeIf { it != 0L && it == requested }
+        val dropped = started.takeIf { it != 0L && it == requested && it != failed }
+        if (dropped != null) failed = dropped
         started = 0L
         dropped
+    }
+
+    /**
+     * Main thread, when the load timer of [generation] fires with no file open: whether it is still the latest
+     * load and not reported yet. Claims it, so the idle of the `stop` that follows reports nothing.
+     */
+    fun onTimeout(generation: Long): Boolean = synchronized(lock) {
+        (generation == requested && generation != failed).also { if (it) failed = generation }
     }
 
     /** Teardown: nothing is current until the next load's file starts. */
@@ -118,6 +129,7 @@ internal class MpvLoadGenerations {
             underWay = 0L
             active = 0
             started = 0L
+            failed = requested
         }
     }
 

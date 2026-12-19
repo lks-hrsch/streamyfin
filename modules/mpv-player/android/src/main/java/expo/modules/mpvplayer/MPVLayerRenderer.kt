@@ -59,7 +59,10 @@ class MPVLayerRenderer(
         private const val TAG = "MPVLayerRenderer"
 
         // Shown under the player's own "Playback error" title, like ExoPlayer's messages.
+        // JS matches it as MPV_LOAD_FAILED_MESSAGE in constants/Playback.ts to keep it out of Sentry.
         internal const val LOAD_FAILED_ERROR = "mpv could not load the media"
+        // Mirrors MPV_LOAD_TIMEOUT_MS in constants/Playback.ts.
+        private const val LOAD_TIMEOUT_MS = 90_000L
 
         // Property observation format types
         const val MPV_FORMAT_NONE = 0
@@ -173,6 +176,8 @@ class MPVLayerRenderer(
     @Volatile private var activeSeekReportRequestId: Long? = null
     // Which file the position values belong to; see MpvLoadGenerations.
     private val loadGenerations = MpvLoadGenerations()
+    // The timer of the latest load; see armLoadTimeout.
+    private var loadTimeout: Runnable? = null
     // A play or pause asked for before the first load; see MpvStartupPause.
     private val startupPause = MpvStartupPause()
 
@@ -448,6 +453,7 @@ class MPVLayerRenderer(
 
     override fun stop() {
         invalidateSeekReports()
+        cancelLoadTimeout()
         startupPause.clear()
         // Released by the teardown below, once mpv no longer renders into it.
         val sink = offscreenSink
@@ -781,6 +787,7 @@ class MPVLayerRenderer(
             if (entryId == null) Log.w(TAG, "No playlist entry id after loadfile; its start is matched by order")
             loadGenerations.queue(generation, entryId)
         }
+        armLoadTimeout(generation)
 
         // The caller autoplays right after this returns, in the same turn; at the front of the
         // queue, the held call runs next, before any newer call queued meanwhile.
@@ -788,6 +795,29 @@ class MPVLayerRenderer(
             Log.i(TAG, "Applying the ${if (paused) "pause" else "play"} asked for before the first load")
             mpv?.setPropertyBoolean("pause", paused)
         }
+    }
+
+    /**
+     * mpv reports nothing while a server answers every request slowly, so a load that never opens ends here.
+     * A newer load or a teardown cancels it: left to run out, it would hold a closed player's activity.
+     */
+    private fun armLoadTimeout(generation: Long) {
+        cancelLoadTimeout()
+        val timeout = Runnable {
+            // A file with tracks did open, and an unreadable count says nothing: never fail what may be playing.
+            if (!isRunning || mpv?.getPropertyInt("track-list/count") != 0) return@Runnable
+            if (!loadGenerations.onTimeout(generation)) return@Runnable
+            Log.w(TAG, "mpv opened nothing in time, giving up on the load")
+            mpv?.command(arrayOf("stop"))
+            reportLoadFailure(generation)
+        }
+        loadTimeout = timeout
+        mainHandler.postDelayed(timeout, LOAD_TIMEOUT_MS)
+    }
+
+    private fun cancelLoadTimeout() {
+        loadTimeout?.let(mainHandler::removeCallbacks)
+        loadTimeout = null
     }
 
     /**
@@ -1507,17 +1537,21 @@ class MPVLayerRenderer(
                 val generation = loadGenerations.onIdle() ?: return
                 if (!isRunning) return
                 Log.w(TAG, "mpv dropped the file it was loading")
-                mainHandler.post {
-                    // On the main thread, so a load() landing in between keeps its own loading state.
-                    if (!isRunning || !loadGenerations.isLatest(generation)) return@post
-                    _isLoading = false
-                    delegate?.onLoadingChanged(false)
-                    delegate?.onError(LOAD_FAILED_ERROR)
-                }
+                reportLoadFailure(generation)
             }
             MPVLib.MPV_EVENT_SHUTDOWN -> {
                 Log.w(TAG, "MPV shutdown")
             }
+        }
+    }
+
+    private fun reportLoadFailure(generation: Long) {
+        mainHandler.post {
+            // On the main thread, so a load() landing in between keeps its own loading state.
+            if (!isRunning || !loadGenerations.isLatest(generation)) return@post
+            _isLoading = false
+            delegate?.onLoadingChanged(false)
+            delegate?.onError(LOAD_FAILED_ERROR)
         }
     }
 

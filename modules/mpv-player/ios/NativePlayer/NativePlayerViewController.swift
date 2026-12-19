@@ -611,7 +611,10 @@ final class NativePlayerViewController: UIViewController {
 		// window before this recognizer ever sees it): an armed scrub is
 		// abandoned first, visible chrome is hidden next; only a Menu press
 		// from the bare-video state asks to leave playback.
-		if viewModel.showSyncPlayQueue {
+		// The error card is all there is to see when it is up, so Menu closes it directly.
+		if viewModel.errorMessage != nil {
+			viewModel.dismissError()
+		} else if viewModel.showSyncPlayQueue {
 			viewModel.closeSyncPlayQueue()
 		} else if viewModel.showSubtitleSearch {
 			viewModel.closeSubtitleSearch()

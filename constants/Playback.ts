@@ -109,6 +109,26 @@ export const NATIVE_PLAYER_CLOSE_WAIT_MS = 2_000;
 export const NATIVE_PLAYER_CLOSE_POLL_MS = 50;
 
 /**
+ * How long, in ms, a native player waits for mpv to open a stream before
+ * showing the playback error. mpv reports a stream it cannot open at once,
+ * but says nothing while a server answers every request slowly (a transcode
+ * failing segment by segment). Its own 60 s network timeout ends a fully
+ * silent request, and a Jellyfin transcode start can take 30 s or more, hence
+ * 90 s. A Live TV tuner that needs longer fails here: raise it if that is
+ * reported. Mirrored in `MpvLoadFailure.swift` and `MPVLayerRenderer.kt`
+ * (pinned by `constants/Playback.test.ts`).
+ */
+export const MPV_LOAD_TIMEOUT_MS = 90_000;
+
+/**
+ * What both mpv players send as onError's `error` for a stream they could not
+ * open. The server or the network ended the load, so it is not sent to Sentry.
+ * Mirrored in `MpvLoadFailure.swift` and `MPVLayerRenderer.kt` (pinned by
+ * `constants/Playback.test.ts`).
+ */
+export const MPV_LOAD_FAILED_MESSAGE = "mpv could not load the media";
+
+/**
  * Where the subtitle prefetch keeps its files under Paths.cache (emptied for
  * every new player), and how long after a cancelled transfer its staging file
  * is swept once more.

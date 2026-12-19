@@ -485,15 +485,20 @@ class NativePlayerSession(
      * onPlaybackStateSync before the new stream starts, so both guards are
      * needed: load() resets playbackStarted, and this holds the flag whenever
      * the view model is buffering.
+     *
+     * An error wins over both: the engine may never report the end of the
+     * buffering it failed in. The next load clears it.
      */
     private fun syncKeepScreenOn() {
         val window = hostActivity?.window ?: return
+        val failed = viewModel.errorMessage != null
         // A paused group is a break, not the end: once the screen times out
         // the host activity stops, and a stopped activity leaves the group.
-        if (viewModel.isPlaying || viewModel.isBuffering || viewModel.syncPlayActive) {
+        if (viewModel.syncPlayActive || !failed && (viewModel.isPlaying || viewModel.isBuffering)) {
             if (viewModel.isPlaying) playbackStarted = true
             window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        } else if (playbackStarted) {
+        } else if (playbackStarted || failed) {
+            // A load that failed may never have played.
             window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         }
     }
@@ -510,6 +515,8 @@ class NativePlayerSession(
      */
     private fun runResumeRecovery() {
         if (!rendererStarted) return
+        // Behind the error card there is no picture to rebuild, only the failed stream to load again.
+        if (viewModel.errorMessage != null) return
         if (viewModel.isPipActive) return
         val surface = surfaceView?.holder?.surface?.takeIf { it.isValid }
         val videoBroken = rendering?.isVideoOutputBroken() ?: false

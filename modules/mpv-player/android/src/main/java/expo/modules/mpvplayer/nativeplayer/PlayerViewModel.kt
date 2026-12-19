@@ -582,7 +582,11 @@ class PlayerViewModel : PlayerEngine.Delegate {
         showEpisodeList = false
         showSubtitleSearch = false
         downloadingResultId = null
-        errorMessage = null
+        if (errorMessage != null) {
+            // onError wrote paused over an engine that may still play, and so reports no change for the new stream.
+            engine?.let { isPlaying = !it.isPausedState }
+            errorMessage = null
+        }
         seekFeedbackVisible = false
         showExitConfirmation = false
         tvMenuRoute = emptyList()
@@ -1679,7 +1683,11 @@ class PlayerViewModel : PlayerEngine.Delegate {
 
     override fun onError(message: String) {
         if (isTearingDown) return
+        // As on iOS: a load that never opened still reads as playing, which holds the screen on under the card.
+        isPlaying = false
+        autoHideJob?.cancel()
         errorMessage = message
+        onPlaybackStateSync?.invoke()
         emit?.invoke("onError", mapOf("error" to message))
     }
 
