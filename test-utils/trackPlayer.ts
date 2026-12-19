@@ -63,3 +63,36 @@ export const pollingTrackPlayerModule = {
     addEventListener: () => ({ remove: () => {} }),
   },
 };
+
+type Listener = (event?: unknown) => void;
+
+/**
+ * Extended double for the playback service, which registers its handlers with
+ * `addEventListener` and is driven by firing them. The listeners land in the
+ * object the spec passes in, which it owns so that `jest.resetModules()` cannot
+ * leave it holding a stale copy.
+ */
+export const listeningTrackPlayerModule = (
+  listeners: Record<string, Listener>,
+  player: Record<string, unknown> = {},
+) => ({
+  ...trackPlayerModule,
+  Event: {
+    RemotePlay: "remote-play",
+    RemotePause: "remote-pause",
+    RemoteNext: "remote-next",
+    RemotePrevious: "remote-previous",
+    RemoteSeek: "remote-seek",
+    RemoteStop: "remote-stop",
+    PlaybackActiveTrackChanged: "playback-active-track-changed",
+    PlaybackState: "playback-state",
+  },
+  default: {
+    ...trackPlayerModule.default,
+    ...player,
+    addEventListener: (event: string, listener: Listener) => {
+      listeners[event] = listener;
+      return { remove: () => {} };
+    },
+  },
+});

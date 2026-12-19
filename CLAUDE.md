@@ -114,6 +114,7 @@ Native modules:
 - `cast-custom-data-keeps-the-loaded-tracks` | the Jellyfin receiver's custom data keeps the stream indexes it was loaded with; subtitles picked on the TV switch the active text track, whose id is the subtitle stream index, so read activeTrackIds
 - `jellyfin-receiver-tells-audio-by-content-type` | the Jellyfin receiver's metadata type follows the item Type (an audiobook is generic, 0, like a video); its content type follows the media type, audio/ for every audio item, so test audio there
 - `native-view-dies-with-a-recreated-activity` | a view added with addContentView stays on the old activity when the system recreates it (font size, display size, a background kill: not in configChanges); watch ON_DESTROY and close it
+- `mpremotecommandcenter-shared-with-track-player` | the lock screen and headset commands are shared with react-native-track-player, and every target of a command gets each event; `removeTarget(nil)` removes its targets too (and its first `enableCommand` does the same to ours), so keep and remove our own tokens, and the music's handlers ignore the commands during a video on iOS
 
 TV platform:
 - `tv-modals-must-use-navigation-pattern` | Use atom+router.push(), never overlay/absolute modals
