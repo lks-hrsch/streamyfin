@@ -947,7 +947,9 @@ final class MPVLayerRenderer {
     private func armLoadTimeout(generation: UInt) {
         queue.asyncAfter(deadline: .now() + .milliseconds(MpvLoadFailure.timeoutMs)) { [weak self] in
             guard let self, let handle = self.mpv, self.isCurrentLoad(generation, on: handle) else { return }
-            // A file with tracks did open: never fail what may be playing.
+            // Never fail a file that opened: one that loaded is gone again at its end (no
+            // keep-open here), and one whose load event was not matched still lists its tracks.
+            guard !self.isReadyToSeek else { return }
             var tracks: Int64 = 0
             guard self.getProperty(handle: handle, name: "track-list/count", format: MPV_FORMAT_INT64, value: &tracks) >= 0,
                   tracks == 0 else { return }
