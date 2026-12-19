@@ -679,7 +679,15 @@ final class PlayerViewModel: NSObject, ObservableObject {
 		// sheet's job is done.
 		showSubtitleSearch = false
 		downloadingResultId = nil
-		errorMessage = nil
+		if errorMessage != nil {
+			// didFailWithError wrote paused over an engine that may still play, and so reports no change
+			// for the new stream.
+			if let engine {
+				isPlaying = !engine.isPaused()
+				updateDisplayLinkState()
+			}
+			errorMessage = nil
+		}
 	}
 
 	// MARK: - Late-arriving data pushes (from JS)

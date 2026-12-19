@@ -582,7 +582,11 @@ class PlayerViewModel : PlayerEngine.Delegate {
         showEpisodeList = false
         showSubtitleSearch = false
         downloadingResultId = null
-        errorMessage = null
+        if (errorMessage != null) {
+            // onError wrote paused over an engine that may still play, and so reports no change for the new stream.
+            engine?.let { isPlaying = !it.isPausedState }
+            errorMessage = null
+        }
         seekFeedbackVisible = false
         showExitConfirmation = false
         tvMenuRoute = emptyList()
