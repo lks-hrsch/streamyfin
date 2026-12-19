@@ -114,6 +114,7 @@ Background and lifecycle:
 - `android-js-timers-pause-in-background` | Delayed timers don't fire while the Android app is paused (incl. under the Cast expanded controls); zero-delay ones and fetch still do
 - `android17-background-audio-needs-media-fgs` | Android 17 mutes an app with no visible activity and no foreground service (`AudioHardening ... level: partial` in logcat); mpv stalls on the muted sink. The player screen holds the mediaPlayback service from MediaPlaybackController while it is open, paused included; a start refused in the background leaves it without one until the next play in front
 - `native-view-dies-with-a-recreated-activity` | a view added with addContentView stays on the old activity when the system recreates it (font size, display size, a background kill: not in configChanges); watch ON_DESTROY and close it
+- `mpv-failed-open-is-error-or-silence` | a failed open is end-file reason=error (after a redirect, one per segment for HLS), or nothing at all when the server answers each request slowly, ended by MPV_LOAD_TIMEOUT_MS; JS keeps it out of Sentry by the exact message "mpv could not load the media"
 - `mpremotecommandcenter-shared-with-track-player` | the lock screen and headset commands are shared with react-native-track-player, and every target of a command gets each event; `removeTarget(nil)` removes its targets too (and its first `enableCommand` does the same to ours), so keep and remove our own tokens, and the music's handlers ignore the commands during a video on iOS
 
 Native iOS and Android:
