@@ -40,6 +40,8 @@ export type SelectedOptions = {
   mediaSource: MediaSourceInfo | undefined;
   audioIndex: number | undefined;
   subtitleIndex: number;
+  /** The file of a subtitle saved on this device, when one is picked. */
+  subtitlePath?: string;
 };
 
 /**

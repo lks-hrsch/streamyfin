@@ -85,6 +85,7 @@ jest.mock("@/modules/mpv-player", () => {
 jest.mock("@/utils/nativePlayer/buildNativePlayerConfig", () => ({
   buildNativePlayerStrings: () => ({}),
   buildTrackMenus: () => ({}),
+  trackTagLabels: () => ({ forced: "", default: "", external: "" }),
   buildNativePlayerConfig: async (params: {
     req: { itemId: string; bitrateValue?: number };
   }) => {
@@ -240,7 +241,7 @@ jest.mock("@/utils/segments", () => {
   };
 });
 jest.mock("@/utils/seriesTrackMemory", () => ({
-  rememberSeriesTrack: () => undefined,
+  rememberSeriesTrackFromRow: () => undefined,
 }));
 jest.mock("@/utils/stillWatching", () => ({
   decideStillWatchingOnce: () => false,

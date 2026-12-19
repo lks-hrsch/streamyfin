@@ -257,30 +257,11 @@ fun PlayerScreen(
         }
 
         // Layer 10: Technical Info Overlay
-        if (viewModel.showTechnicalInfo && viewModel.capabilities.technicalInfo) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .windowInsetsPadding(WindowInsets.safeDrawing)
-                    .padding(16.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                TechnicalInfoOverlay(
-                    viewModel = viewModel,
-                    onDismiss = { viewModel.showTechnicalInfo = false }
-                )
-            }
-        }
+        TechnicalInfoLayer(viewModel = viewModel)
 
         // Layer 11: Still Watching Overlay
         if (viewModel.showStillWatching) {
             StillWatchingOverlay(viewModel = viewModel)
-        }
-
-        // Layer 11b: Playback error, over everything but the sheets. Only for an error that ended
-        // playback: a command a remote engine refused leaves the receiver playing.
-        if (viewModel.errorEndsPlayback) {
-            PlayerErrorOverlay(viewModel = viewModel)
         }
 
         // Layer 12: Sheets (Episode List & Subtitle Search)
@@ -311,5 +292,8 @@ fun PlayerScreen(
         if (viewModel.showSyncPlayQueue) {
             SyncPlayQueuePhoneSheet(viewModel)
         }
+
+        // Layer 13: Playback error, above everything (iOS parity)
+        PlayerErrorOverlay(viewModel = viewModel)
     }
 }

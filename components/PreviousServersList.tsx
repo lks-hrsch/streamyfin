@@ -9,11 +9,11 @@ import ReanimatedSwipeable, {
 import { useMMKVString } from "react-native-mmkv";
 import { Colors } from "@/constants/Colors";
 import { useGlobalModal } from "@/providers/GlobalModalProvider";
+import { useJellyfin } from "@/providers/JellyfinProvider";
+import { logAndCaptureError } from "@/utils/log";
 import {
-  deleteAccountCredential,
   getPreviousServers,
   getServerCustomHeaders,
-  removeServerFromList,
   type SavedServer,
   type SavedServerAccount,
   updateServerCustomHeaders,
@@ -63,6 +63,7 @@ export const PreviousServersList: React.FC<PreviousServersListProps> = ({
 
   const { t } = useTranslation();
   const { showModal, hideModal } = useGlobalModal();
+  const { removeSavedCredential, removeSavedServer } = useJellyfin();
 
   const refreshServers = () => {
     const servers = getPreviousServers();
@@ -179,7 +180,7 @@ export const PreviousServersList: React.FC<PreviousServersListProps> = ({
 
   const handleForgotPIN = async () => {
     if (selectedServer && selectedAccount) {
-      await deleteAccountCredential(
+      await removeSavedCredential(
         selectedServer.address,
         selectedAccount.userId,
       );
@@ -205,7 +206,7 @@ export const PreviousServersList: React.FC<PreviousServersListProps> = ({
           style: "destructive",
           onPress: async () => {
             // Remove first account
-            await deleteAccountCredential(serverUrl, server.accounts[0].userId);
+            await removeSavedCredential(serverUrl, server.accounts[0].userId);
             refreshServers();
           },
         },
@@ -215,10 +216,10 @@ export const PreviousServersList: React.FC<PreviousServersListProps> = ({
 
   const handleRemoveServer = useCallback(
     async (serverUrl: string) => {
-      await removeServerFromList(serverUrl);
+      await removeSavedServer(serverUrl);
       refreshServers();
     },
-    [setPreviousServers],
+    [removeSavedServer, setPreviousServers],
   );
 
   /**
@@ -321,8 +322,19 @@ export const PreviousServersList: React.FC<PreviousServersListProps> = ({
           />
         ))}
         <ListItem
-          onPress={() => {
-            setPreviousServers("[]");
+          onPress={async () => {
+            // One at a time: each removal rewrites the list it read. A server
+            // the keychain will not let go of stays listed for another try
+            // and must not keep the ones after it from being forgotten.
+            for (const { address } of previousServers) {
+              try {
+                await handleRemoveServer(address);
+              } catch (error) {
+                logAndCaptureError("Forgetting a saved server failed", error);
+              }
+            }
+            // A failed removal may have dropped some of its accounts already.
+            refreshServers();
           }}
           title={t("server.clear_button")}
           textColor='red'

@@ -30,7 +30,7 @@ fun TvErrorOverlay(
     viewModel: PlayerViewModel,
     modifier: Modifier = Modifier
 ) {
-    val message = viewModel.errorBody ?: return
+    val message = viewModel.errorMessage ?: return
 
     Box(
         modifier = modifier
