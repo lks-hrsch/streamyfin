@@ -36,6 +36,7 @@ import {
 import type { ReceiverPlay } from "@/utils/cast/sendToReceiver";
 import { writeErrorLog } from "@/utils/log";
 import { rememberSeriesTrackFromRow } from "@/utils/seriesTrackMemory";
+import { rankableTrack } from "@/utils/streamRanker";
 import { SUBTITLES_OFF } from "@/utils/subtitles/subtitleIndex";
 import {
   buildRemoteTrackMenus,
@@ -110,7 +111,11 @@ export const chooseRemoteTrack = async (
     row:
       kind === "subtitle" && index === SUBTITLES_OFF
         ? { kind: "off" }
-        : { kind: "server", language: stream?.Language ?? undefined },
+        : {
+            kind: "server",
+            language: stream?.Language ?? undefined,
+            rankable: stream && rankableTrack(stream),
+          },
     settings,
   });
 };
