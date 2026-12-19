@@ -378,15 +378,21 @@ Use AVPlayer for HDR content, mpv for everything else. This is what Swiftfin doe
 
 **What's implemented in Streamyfin:**
 
-1. **HDR Detection** (`MPVLayerRenderer.swift`, `DisplayCriteriaPolicy.swift`)
-   - Reads `video-params/primaries`, `gamma` and `colormatrix` from mpv on the first video
-     reconfig (they are not complete at file-loaded)
-   - Detects HDR10 (pq), HLG, Dolby Vision (mpv's `dolbyvision` matrix), and SDR
+1. **HDR Detection** (`MPVLayerRenderer.swift`, `DisplayCriteria.swift`)
+   - Reads `video-params/primaries` and `video-params/gamma` from mpv on `VIDEO_RECONFIG`
+     (no longer at `FILE_LOADED`, where they are incomplete) and again at `PLAYBACK_RESTART`
+     while no frame rate is known
+   - Classifies on the transfer function once both params are present: `pq` as HDR10 (Dolby
+     Vision needs no rule of its own because libplacebo maps it to BT.2020 primaries with PQ
+     and its `dolbyvision` colour matrix; not verified on a device), `hlg` as HLG, and
+     anything else as SDR (including BT.2020 with an SDR transfer)
 
-2. **AVDisplayCriteria** (`DisplayCriteriaPolicy.swift`, used by `NativePlayerViewController.swift` and `MpvPlayerView.swift`)
+2. **AVDisplayCriteria** (`DisplayCriteria.swift`, used by `NativePlayerViewController.swift` and `MpvPlayerView.swift`)
    - Sets `preferredDisplayCriteria` on tvOS 17.0+ for SDR and HDR alike, at the video's frame
-     rate (mpv's `container-fps`, then `estimated-vf-fps`)
-   - Creates CMFormatDescription with the colour extensions of the detected range
+     rate (mpv's `container-fps`, then `estimated-vf-fps`); unknown params and SDR without a
+     rate leave the display as it is, while HDR without a rate asks for 24 Hz
+   - Creates CMFormatDescription via `DisplayFormatDescriptionFactory` and coordinates display
+     ownership across both players via `DisplayOwner`
    - See the `tvos-display-criteria-wait-for-first-video-reconfig` learned fact
 
 3. **target-colorspace-hint** (`MPVLayerRenderer.swift`)

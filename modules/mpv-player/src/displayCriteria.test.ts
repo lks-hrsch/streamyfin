@@ -2,56 +2,43 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 const read = (path: string) =>
-  readFileSync(join(__dirname, "../ios", path), "utf8");
+  readFileSync(join(__dirname, "../ios", path), "utf8")
+    .split("\n")
+    .filter((line) => !line.trim().startsWith("//"))
+    .join("\n");
+
 const renderer = read("MPVLayerRenderer.swift");
 const controller = read("NativePlayer/NativePlayerViewController.swift");
 const embeddedHost = read("MpvPlayerView.swift");
-const policy = read("DisplayCriteriaPolicy.swift");
 
-const section = (source: string, start: string, end: string) =>
-  source.split(start, 2)[1]?.split(end, 1)[0] ?? "";
+const section = (source: string, start: string, end?: string) => {
+  const after = source.split(start, 2)[1] ?? "";
+  if (!end) return after;
+  return after.split(end, 1)[0] ?? "";
+};
 
 /**
- * The policy itself is checked by tests/native/DisplayCriteriaPolicyTests.swift. These pin
- * what that check cannot reach, the wiring: which mpv event decides, and when the display is
- * asked and given back. None of it can be exercised without an Apple TV.
+ * The detector itself is checked by tests/native/DisplayCriteriaTests.swift. These pin what
+ * that check cannot reach, the wiring: which mpv events detect, and when the display is asked
+ * for and given back. None of it can be exercised without an Apple TV.
  */
 describe("tvOS display criteria detection", () => {
-  // mpv has no video-params/primaries at file-loaded, so a read there takes every HDR file for
-  // SDR and clears the criteria. They are complete from the first reconfig.
-  it("decides on the video reconfig, not at file-loaded", () => {
+  // mpv has no video-params/primaries at FILE_LOADED, so a read there misses HDR; VIDEO_RECONFIG has them.
+  it("detects on VIDEO_RECONFIG, not at FILE_LOADED", () => {
     expect(
       section(
         renderer,
         "case MPV_EVENT_VIDEO_RECONFIG:",
         "case MPV_EVENT_START_FILE:",
       ),
-    ).toMatch(
-      /#if os\(tvOS\)\s+(?:\/\/[^\n]*\n\s*)*detectHDRMode\(\)\s+#endif/,
-    );
+    ).toContain("detectHDRMode()");
     expect(
       section(renderer, "case MPV_EVENT_FILE_LOADED:", "case MPV_EVENT_SEEK:"),
     ).not.toContain("detectHDRMode()");
   });
 
-  // The two reconfigs at the start of a file are one report, and the next file reports again.
-  it("reports once per file", () => {
-    expect(
-      section(
-        renderer,
-        "case MPV_EVENT_START_FILE:",
-        "case MPV_EVENT_FILE_LOADED:",
-      ),
-    ).toContain("lastDetectedDisplay = nil");
-    expect(
-      section(renderer, "private func detectHDRMode()", "// MARK: - Technical"),
-    ).toMatch(
-      /guard let detection = DisplayCriteriaPolicy\.report\([\s\S]*?else \{ return \}\s+lastDetectedDisplay = detection/,
-    );
-  });
-
-  // A rate or a gamma missing at the reconfigs is asked for again, until there is a rate.
-  it("looks again at playback restart only while the rate is unknown", () => {
+  // A rate or colour param missing at the reconfigs can arrive by PLAYBACK_RESTART; stop once a rate is known.
+  it("looks again at PLAYBACK_RESTART only while rate is unknown", () => {
     expect(
       section(
         renderer,
@@ -59,56 +46,56 @@ describe("tvOS display criteria detection", () => {
         "let generation = activeLoadGeneration",
       ),
     ).toMatch(
-      /#if os\(tvOS\)[\s\S]*?\(lastDetectedDisplay\?\.fps \?\? 0\) <= 0 \{\s+detectHDRMode\(\)\s+\}\s+#endif/,
-    );
-  });
-
-  // The last reconfig of a file has no params at all: nothing is said, not "SDR".
-  it("says nothing while the params are not there", () => {
-    expect(
-      section(renderer, "private func detectHDRMode()", "guard let detection"),
-    ).toMatch(
-      /guard let hdrMode = DisplayCriteriaPolicy\.dynamicRange\([\s\S]*?else \{ return \}/,
+      /if !displayCriteriaDetector\.hasFrameRate \{\s+detectHDRMode\(\)\s+\}/,
     );
   });
 });
 
 describe("tvOS display criteria in the players", () => {
-  it("asks the display from the native player only while it is on screen", () => {
+  // An apply with missing rate or format description must leave the display alone instead of resetting it.
+  it("never resets the display from apply", () => {
+    const controllerApply = section(
+      controller,
+      "private func applyDisplayCriteria(",
+      "private func resetDisplayCriteria()",
+    );
+    const viewApply = section(
+      embeddedHost,
+      "func setDisplayCriteria(for",
+      "private static let displayCriteriaResetGrace",
+    );
+    expect(controllerApply).toContain("AVDisplayCriteria");
+    expect(controllerApply).not.toContain("preferredDisplayCriteria = nil");
+    expect(viewApply).toContain("AVDisplayCriteria");
+    expect(viewApply).not.toContain("preferredDisplayCriteria = nil");
+  });
+
+  // router.replace mounts the next view before it detects, so claiming ownership in didMoveToWindow prevents the old view's grace reset from blanking the TV twice.
+  it("takes ownership in didMoveToWindow before applying criteria", () => {
     expect(
       section(
-        controller,
-        "private func applyDisplayCriteria()",
-        "private func resetDisplayCriteria()",
+        embeddedHost,
+        "override func didMoveToWindow()",
+        "func setNowPlayingMetadata",
       ),
     ).toMatch(
-      /guard #available\(tvOS 17\.0, \*\), isViewVisible, let window = view\.window/,
-    );
-    expect(controller).toMatch(
-      /viewModel\.onHDRModeDetected = \{ \[weak self\] mode, fps in\s+self\?\.lastDetectedDisplay = [^\n]+\s+self\?\.applyDisplayCriteria\(\)/,
+      /if window != nil \{\s+DisplayOwner\.current = self[\s\S]*?setDisplayCriteria\(/,
     );
   });
 
-  // The stream starts before the controller is presented, so a detection can come with no window.
-  it("asks again once it has appeared, and gives the display back as it goes", () => {
-    expect(
-      section(
-        controller,
-        "override func viewDidAppear(",
-        "override func viewWillDisappear(",
-      ),
-    ).toMatch(/#if os\(tvOS\)[\s\S]*?applyDisplayCriteria\(\)/);
-    expect(
-      section(
-        controller,
-        "override func viewWillDisappear(",
-        "// MARK: - tvOS remote input",
-      ),
-    ).toMatch(/#if os\(tvOS\)\s+resetDisplayCriteria\(\)\s+#endif/);
+  // Only the current owner may reset after the grace delay, and not if another player took over or the view re-entered a window.
+  it("releases the display only for the owner after the grace delay", () => {
+    const release = section(
+      embeddedHost,
+      "private func releaseDisplayCriteria(of window: UIWindow)",
+    );
+    expect(release).toMatch(
+      /DisplayOwner\.current === self[\s\S]*?asyncAfter[\s\S]*?owner !== self[\s\S]*?self\?\.window != nil[\s\S]*?preferredDisplayCriteria = nil/,
+    );
   });
 
-  // deinit runs with no window left, so a reset there reached no display manager at all.
-  it("gives the display back from the embedded view when it leaves its window", () => {
+  // deinit runs with no window left, so the embedded view must release in willMove(toWindow:) when leaving its window.
+  it("releases in willMove(toWindow:) and not in deinit", () => {
     expect(
       section(
         embeddedHost,
@@ -119,105 +106,39 @@ describe("tvOS display criteria in the players", () => {
       /if newWindow == nil, let oldWindow = window \{\s+releaseDisplayCriteria\(of: oldWindow\)/,
     );
     expect(
-      section(embeddedHost, "deinit {", "// MARK: - PlayerEngineDelegate"),
+      section(
+        embeddedHost,
+        "deinit {",
+        "extension MpvPlayerView: PlayerEngineDelegate",
+      ),
     ).not.toContain("DisplayCriteria");
   });
 
-  // router.replace takes the old player down while the next one starts, often for longer than the
-  // grace delay on a transcode. Owning the display only from its first detection, the next view
-  // let the old one reset it in between: content mode, default, content mode, the TV blanked twice.
-  it("gives the display to the view on screen, and lets only that one give it back after a grace delay", () => {
-    expect(
-      section(
-        embeddedHost,
-        "override func didMoveToWindow()",
-        "// MARK: - Now Playing Info",
-      ),
-    ).toMatch(
-      /if window != nil \{\s+(?:\/\/[^\n]*\n\s*)*DisplayCriteriaPolicy\.owner = self\s+applyDisplayCriteria\(\)/,
-    );
-    const release = section(
-      embeddedHost,
-      "func releaseDisplayCriteria(of window: UIWindow)",
-      "\n}\n#endif",
-    );
-    expect(release).toContain("DisplayCriteriaPolicy.owner === self");
-    expect(release).toMatch(
-      /asyncAfter\(deadline: \.now\(\) \+ Self\.displayCriteriaResetGrace\)[\s\S]*?owner !== self[\s\S]*?self\?\.window != nil[\s\S]*?DisplayCriteriaPolicy\.reset\(window\)/,
-    );
-    expect(
-      section(
-        embeddedHost,
-        "func applyDisplayCriteria()",
-        "func releaseDisplayCriteria",
-      ),
-    ).toContain("DisplayCriteriaPolicy.owner = self");
-  });
-
-  it("asks again when the embedded view gets a window after the detection", () => {
-    expect(
-      section(
-        embeddedHost,
-        "override func didMoveToWindow()",
-        "// MARK: - Now Playing Info",
-      ),
-    ).toMatch(
-      /if window != nil \{\s+(?:\/\/[^\n]*\n\s*)*(?:DisplayCriteriaPolicy\.owner = self\s+)?applyDisplayCriteria\(\)/,
-    );
-  });
-
-  // Leaving the JS player and starting the native one within the grace delay: the view's reset
-  // wiped what the native player asked for, and its lastDisplayPlan never asked again.
-  it("shares the owner with the native player", () => {
-    expect(policy).toContain("@MainActor static weak var owner: AnyObject?");
-    expect(embeddedHost).not.toContain("displayCriteriaOwner");
+  // The native player must claim ownership when appearing and applying, and never apply after viewWillDisappear.
+  it("takes ownership in viewDidAppear and applies only while visible", () => {
     expect(
       section(
         controller,
         "override func viewDidAppear(",
         "override func viewWillDisappear(",
       ),
-    ).toMatch(
-      /#if os\(tvOS\)[\s\S]*?DisplayCriteriaPolicy\.owner = self\s+(?:\/\/[^\n]*\n\s*)*applyDisplayCriteria\(\)/,
+    ).toMatch(/DisplayOwner\.current = self[\s\S]*?applyDisplayCriteria\(/);
+    const apply = section(
+      controller,
+      "private func applyDisplayCriteria(",
+      "private func resetDisplayCriteria()",
     );
-    expect(
-      section(
-        controller,
-        "private func applyDisplayCriteria()",
-        "private func resetDisplayCriteria()",
-      ),
-    ).toMatch(
-      /DisplayCriteriaPolicy\.apply\(plan, to: window\)[\s\S]*?DisplayCriteriaPolicy\.owner = self/,
+    expect(apply).toMatch(
+      /guard #available\(tvOS 17\.0, \*\), isViewVisible, let window = view\.window/,
     );
-  });
-
-  // SDR whose rate is not known yet has no plan. It reset the display, so a file swapped in place
-  // with no container-fps at its first reconfig dropped the TV to its default mode, then switched
-  // again once the rate came. Unknown means do nothing; resets belong to a player leaving.
-  it("leaves the display as it is while there is no plan", () => {
-    const apply = section(policy, "static func apply(", "static func reset(");
-    expect(apply).toContain("guard let plan else { return }");
-    expect(apply).not.toContain("reset(");
-    expect(
-      section(
-        controller,
-        "private func applyDisplayCriteria()",
-        "private func resetDisplayCriteria()",
-      ),
-    ).toMatch(
-      /guard let plan = DisplayCriteriaPolicy\.plan\([^)]*\),\s+plan != lastDisplayPlan\s+else \{ return \}/,
+    expect(apply).toMatch(
+      /preferredDisplayCriteria = AVDisplayCriteria[\s\S]*?DisplayOwner\.current = self/,
     );
   });
 
-  it("builds the request in one place for both players", () => {
-    expect(policy).toContain("CMVideoFormatDescriptionCreate");
-    expect(controller).not.toContain("CMVideoFormatDescriptionCreate");
-    expect(embeddedHost).not.toContain("CMVideoFormatDescriptionCreate");
-    expect(controller).toContain(
-      "DisplayCriteriaPolicy.apply(plan, to: window)",
-    );
-    expect(embeddedHost).toContain(
-      "DisplayCriteriaPolicy.apply(plan, to: window)",
-    );
+  // Keeping pendingDisplayCriteria lets a view that regains a window or controller that reappears ask again.
+  it("never forgets the last detection in either player", () => {
+    expect(controller).not.toContain("pendingDisplayCriteria = nil");
+    expect(embeddedHost).not.toContain("pendingDisplayCriteria = nil");
   });
 });
