@@ -24,7 +24,6 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { CardRow } from "@/components/cards/CardRow";
 import { Image } from "@/components/common/ServerImage";
 import { Text } from "@/components/common/Text";
@@ -48,6 +47,7 @@ import { SeerrIndexPage } from "@/components/seerr/SeerrIndexPage";
 import { SEARCH_RESULT_LIMIT } from "@/constants/Search";
 import useRouter from "@/hooks/useAppRouter";
 import { useOpenSeerrTitle } from "@/hooks/useOpenSeerrTitle";
+import { useSafeAreaInsets } from "@/hooks/useSafeAreaInsets";
 import { useSeerr } from "@/hooks/useSeerr";
 import { useSeerrLibraryMatches } from "@/hooks/useSeerrLibraryMatches";
 import { useSeerrLibrarySearch } from "@/hooks/useSeerrLibrarySearch";

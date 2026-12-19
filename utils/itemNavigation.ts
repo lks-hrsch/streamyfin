@@ -1,6 +1,9 @@
 import type { BaseItemDto } from "@jellyfin/sdk/lib/generated-client/models";
 import { Platform } from "react-native";
 
+export const isAudiobookLibrary = (item: BaseItemDto) =>
+  !Platform.isTV && "CollectionType" in item && item.CollectionType === "books";
+
 /**
  * The route of an item's page. It names no tab group: Expo Router opens a
  * shared screen in the stack of the tab it is pushed from, so `_from` is not
@@ -17,6 +20,21 @@ export const getItemNavigation = (item: BaseItemDto, _from?: string) => {
     return {
       pathname: "/music/[libraryId]" as const,
       params: { libraryId: item.Id! },
+    };
+  }
+
+  if (isAudiobookLibrary(item)) {
+    return {
+      pathname: "/audiobooks/[libraryId]" as const,
+      params: { libraryId: item.Id! },
+    };
+  }
+
+  // One file of a book, which may have more: the book page finds them.
+  if (item.Type === "AudioBook" && !Platform.isTV) {
+    return {
+      pathname: "/audiobooks/book/[bookId]" as const,
+      params: { bookId: item.Id! },
     };
   }
 

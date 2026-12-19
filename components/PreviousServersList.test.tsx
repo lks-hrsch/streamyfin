@@ -50,6 +50,17 @@ jest.mock(
   "@/providers/GlobalModalProvider",
   () => jest.requireActual("@/test-utils/appProviders").globalModalModule,
 );
+// The provider's removal also ends the sessions on the server, which its own
+// spec covers: what it forgets on the device is the real thing here.
+jest.mock("@/providers/JellyfinProvider", () => {
+  const credentials = jest.requireActual("@/utils/secureCredentials");
+  return {
+    useJellyfin: () => ({
+      removeSavedCredential: credentials.deleteAccountCredential,
+      removeSavedServer: credentials.removeServerFromList,
+    }),
+  };
+});
 
 const SERVER = "https://jellyfin.example.com";
 const OTHER_SERVER = "https://other.example.com";
