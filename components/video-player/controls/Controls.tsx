@@ -29,6 +29,7 @@ import useRouter from "@/hooks/useAppRouter";
 import { useHaptic } from "@/hooks/useHaptic";
 import { useMediaSegments } from "@/hooks/useMediaSegments";
 import { usePlaybackManager } from "@/hooks/usePlaybackManager";
+import { useScreenReaderEnabled } from "@/hooks/useScreenReaderEnabled";
 import { useServerVersion } from "@/hooks/useServerVersion";
 import { useTrickplay } from "@/hooks/useTrickplay";
 import type { TechnicalInfo } from "@/modules/mpv-player";
@@ -780,9 +781,13 @@ export const Controls: FC<Props> = ({
   const openSubtitleScale = useCallback(() => setShowSubtitleScale(true), []);
   const closeSubtitleScale = useCallback(() => setShowSubtitleScale(false), []);
 
-  // Not while paused, buffering or holding a speed boost. Android only: iOS and
-  // Mac Catalyst's SwiftUI Menu gives no open or close signal, and an open one
-  // closes when the controls fade (upstream PR 1966).
+  const screenReaderEnabled = useScreenReaderEnabled();
+
+  // Not while paused, buffering or holding a speed boost, nor with a screen
+  // reader: it sends no touches, so nothing would restart the timer or bring
+  // the hidden controls back. Android only: iOS and Mac Catalyst's SwiftUI Menu
+  // gives no open or close signal, and an open one closes when the controls
+  // fade (upstream PR 1966).
   const { handleControlsInteraction } = useControlsTimeout({
     showControls,
     isSliding: isSliding || isRemoteSliding || isSlidingLevel,
@@ -790,7 +795,11 @@ export const Controls: FC<Props> = ({
     onHideControls: hideControls,
     timeout: CONTROLS_CONSTANTS.TIMEOUT,
     disabled:
-      Platform.OS !== "android" || !isPlaying || isBuffering || holdingSpeed,
+      Platform.OS !== "android" ||
+      !isPlaying ||
+      isBuffering ||
+      holdingSpeed ||
+      screenReaderEnabled,
   });
 
   const switchOnEpisodeMode = useCallback(() => {

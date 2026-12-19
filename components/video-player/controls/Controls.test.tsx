@@ -10,7 +10,7 @@ import {
   waitFor,
 } from "@testing-library/react-native";
 import type { ComponentProps } from "react";
-import { Platform } from "react-native";
+import { AccessibilityInfo, Platform } from "react-native";
 import type { SharedValue } from "react-native-reanimated";
 import { Controls } from "@/components/video-player/controls/Controls";
 import { Controls as TVControls } from "@/components/video-player/controls/Controls.tv";
@@ -609,6 +609,85 @@ describe("Controls, hiding on their own", () => {
         await wait(1);
 
         hidden();
+      });
+    });
+
+    // A second finger on the player while the first still drags.
+    test("stay up when another touch lands mid-drag", async () => {
+      const screen = await show();
+      await act(async () => {
+        fireEvent(screen.getAllByTestId("slider")[0], "slidingStart");
+      });
+
+      await act(async () => {
+        screen.root?.props.onStartShouldSetResponderCapture();
+      });
+      await wait(CONTROLS_CONSTANTS.TIMEOUT * 5);
+
+      kept();
+    });
+
+    // TalkBack sends clicks, not touches: nothing restarts the countdown while
+    // its user explores the controls, and nothing brings hidden ones back.
+    describe("with a screen reader", () => {
+      const screenReader = (enabled: boolean) => {
+        let change: (enabled: boolean) => void = () => {};
+        const remove = jest.fn();
+        jest
+          .spyOn(AccessibilityInfo, "isScreenReaderEnabled")
+          .mockResolvedValue(enabled);
+        jest
+          .spyOn(AccessibilityInfo, "addEventListener")
+          .mockImplementation((event, handler) => {
+            if (event === "screenReaderChanged") change = handler as any;
+            return { remove } as any;
+          });
+        return {
+          remove,
+          turn: (on: boolean) => act(async () => change(on)),
+        };
+      };
+
+      test("stay up", async () => {
+        screenReader(true);
+        await show();
+
+        await wait(CONTROLS_CONSTANTS.TIMEOUT * 5);
+
+        kept();
+      });
+
+      test("stay up when it is turned on mid-countdown", async () => {
+        const reader = screenReader(false);
+        await show();
+        await wait(CONTROLS_CONSTANTS.TIMEOUT - 1);
+
+        await reader.turn(true);
+        await wait(CONTROLS_CONSTANTS.TIMEOUT * 5);
+
+        kept();
+      });
+
+      test("hide a timeout after it is turned off", async () => {
+        const reader = screenReader(true);
+        await show();
+        await wait(CONTROLS_CONSTANTS.TIMEOUT * 5);
+
+        await reader.turn(false);
+        await wait(CONTROLS_CONSTANTS.TIMEOUT - 1);
+        kept();
+        await wait(1);
+
+        hidden();
+      });
+
+      test("stop listening when the player closes", async () => {
+        const reader = screenReader(false);
+        const screen = await show();
+
+        await screen.unmount();
+
+        expect(reader.remove).toHaveBeenCalled();
       });
     });
 
