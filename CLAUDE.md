@@ -136,6 +136,7 @@ TV platform:
 - `tv-preferred-focus-grabs-on-mount` | hasTVPreferredFocus takes the focus as the view enters the window, out of the tab bar too (tvOS when the bar lands on a tab, Android TV on every press that opens one); tab roots must not set it on mount, Home only once per session
 - `android-tv-splash-predraw-freezes-launcher` | Android 14+ TV creates no OS starting window, so expo-splash-screen's pre-draw gate freezes the launcher for 4s+ while Hermes boots; TV builds strip it in `plugins/withAndroidTVLaunchBackground.ts` and hand off from `windowBackground` to `TVLaunchCover`
 - `tv-clickpad-thumb-is-not-a-swipe` | a thumb resting or clicking on the Siri Remote clickpad makes pan movement; the Apple TV player's pan goes through TVRemotePanGate (dead zone, presses stop it), or pausing commits a scrub
+- `tvos-display-criteria-wait-for-first-video-reconfig` | at FILE_LOADED mpv's video-params has no primaries, so do not detect there; detect on VIDEO_RECONFIG (and PLAYBACK_RESTART while no rate is known), leave the display alone for unknown params or SDR without a rate, and share DisplayOwner across both tvOS players; tvOS's Match Content is the user's switch and there is no app setting
 
 Build and tooling:
 - `mac-catalyst-build` | Mac app = iOS target on Catalyst (opt-in); derived MPVKit slice, Apple Silicon only, own sandbox entitlements, per-pod fixes and why; no RefreshControl before macOS 27, dropped by the react-native patch (regenerate it on every RN bump)
@@ -229,7 +230,7 @@ nix develop --command fastlane ios release target:ios dry_run:true   # target:io
 | `patches/` | Patch package overrides |
 | `augmentations/` | Type augmentations |
 | `test-utils/` | Shared test doubles: Jellyfin API, MMKV, the file system, custom headers, React Native, Reanimated, @expo/ui, drax, the Cast module, the native player module |
-| `tests/native/` | Standalone native checks (subtitle geometry, app container paths, the hero's Dynamic Type cap, the Cast mapping, the engine protocols, the receiver protocol, the receiver channel hub, the Cast engine, the native engine kind, the chrome capabilities, the remote target, the output sheet, the audio session's queues, the remote player's fake engine, its layout, its arrangement, its gestures, its navigation, its screen model and its volume indicator, the remote playback holder, the track rows' second line, the Apple TV clickpad pan), each run by its script in `scripts/ios/`, and subtitle playback fixtures |
+| `tests/native/` | Standalone native checks (subtitle geometry, app container paths, the hero's Dynamic Type cap, the Cast mapping, the engine protocols, the receiver protocol, the receiver channel hub, the Cast engine, the native engine kind, the chrome capabilities, the remote target, the output sheet, the audio session's queues, the remote player's fake engine, its layout, its arrangement, its gestures, its navigation, its screen model and its volume indicator, the remote playback holder, the track rows' second line, the Apple TV clickpad pan, the display criteria), each run by its script in `scripts/ios/`, and subtitle playback fixtures |
 | `translations/` | i18n catalogues, `en.json` is the only source |
 | `scripts/` | Repo tooling run through bun |
 | `biome-plugins/` | Custom Biome (Grit) lint rules, wired up in `biome.json` |

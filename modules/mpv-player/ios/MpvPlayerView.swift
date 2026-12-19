@@ -22,6 +22,7 @@ class MpvPlayerView: ExpoView {
 	let onTracksReady = EventDispatcher()
 	let onPictureInPictureChange = EventDispatcher()
 	#if os(tvOS)
+	/// Kept after applying: a view that gets a window back asks again.
 	private var pendingDisplayCriteria: (mode: HDRMode, fps: Float)?
 	#endif
 
@@ -76,12 +77,28 @@ class MpvPlayerView: ExpoView {
 		CATransaction.commit()
 	}
 
+	#if os(tvOS)
+	override func willMove(toWindow newWindow: UIWindow?) {
+		super.willMove(toWindow: newWindow)
+		// Not in deinit: by then the view has no window, so there is no display manager to reset.
+		if newWindow == nil, let oldWindow = window {
+			releaseDisplayCriteria(of: oldWindow)
+		}
+	}
+	#endif
+
 	override func didMoveToWindow() {
 		super.didMoveToWindow()
 		engine.setPictureInPictureHostVisible(window != nil)
 		#if os(tvOS)
-		if window != nil, let pending = pendingDisplayCriteria {
-			setDisplayCriteria(for: pending.mode, fps: pending.fps)
+		if window != nil {
+			// The view on screen has the display before its first detection: router.replace
+			// takes the old view down while this one starts, often longer than the grace delay
+			// on a transcode, and the old view's reset in between would blank the TV twice.
+			DisplayOwner.current = self
+			if let pending = pendingDisplayCriteria {
+				setDisplayCriteria(for: pending.mode, fps: pending.fps)
+			}
 		}
 		#endif
 	}
@@ -288,9 +305,6 @@ class MpvPlayerView: ExpoView {
 	}
 
 	deinit {
-		#if os(tvOS)
-		resetDisplayCriteria()
-		#endif
 		engine.shutdown()
 	}
 }
@@ -378,8 +392,6 @@ extension MpvPlayerView {
 
 		guard fps > 0, let formatDescription = DisplayFormatDescriptionFactory.createFormatDescription(for: hdrMode) else {
 			print("🎬 HDR: No display criteria for \(hdrMode), fps: \(fps)")
-			manager.preferredDisplayCriteria = nil
-			pendingDisplayCriteria = nil
 			return
 		}
 
@@ -388,16 +400,22 @@ extension MpvPlayerView {
 			refreshRate: fps,
 			formatDescription: formatDescription
 		)
-		pendingDisplayCriteria = nil
+		DisplayOwner.current = self
 	}
 
-	/// Resets display criteria when playback ends
-	func resetDisplayCriteria() {
-		pendingDisplayCriteria = nil
-		guard #available(tvOS 17.0, *) else { return }
-		guard let window = self.window else { return }
-		print("🎬 HDR: Resetting display criteria")
-		window.avDisplayManager.preferredDisplayCriteria = nil
+	/// Long enough for the next player to come on screen and take the display over, so it
+	/// does not switch back and forth between two files.
+	private static let displayCriteriaResetGrace: TimeInterval = 2
+
+	private func releaseDisplayCriteria(of window: UIWindow) {
+		guard #available(tvOS 17.0, *), DisplayOwner.current === self else { return }
+		DispatchQueue.main.asyncAfter(deadline: .now() + Self.displayCriteriaResetGrace) { [weak self] in
+			if let owner = DisplayOwner.current, owner !== self { return }
+			if self?.window != nil { return }
+			print("🎬 HDR: Resetting display criteria")
+			window.avDisplayManager.preferredDisplayCriteria = nil
+			DisplayOwner.current = nil
+		}
 	}
 }
 #endif

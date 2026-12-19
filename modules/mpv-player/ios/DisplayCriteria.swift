@@ -2,10 +2,22 @@ import Foundation
 import CoreMedia
 
 struct DisplayCriteriaDetector {
-    private var lastCriteria: (mode: HDRMode, fps: Double)?
+    /// Past this a value is a timebase or a field rate, not something to switch the display to.
+    static let maxFrameRate: Double = 240
+    /// What HDR asks for while no rate is known: a range cannot be asked for without one.
+    static let defaultFrameRate: Double = 24
 
-    static func classifyHDRMode(primaries: String?, gamma: String?) -> HDRMode {
-        guard primaries == "bt.2020" || primaries == "bt.2020-ncl" else { return .sdr }
+    private var lastCriteria: (mode: HDRMode, fps: Double)?
+    /// The first usable rate of the file. Kept, because estimated-vf-fps wobbles, a later
+    /// reconfig may have none, and each report can switch the display.
+    private var frameRate: Double?
+
+    var hasFrameRate: Bool { frameRate != nil }
+
+    static func classifyHDRMode(primaries: String?, gamma: String?) -> HDRMode? {
+        // Unknown is not SDR: the last reconfig of a file carries no params.
+        guard let primaries, !primaries.isEmpty, let gamma, !gamma.isEmpty else { return nil }
+        // Transfer function alone decides: PQ on P3 primaries is HDR too.
         switch gamma {
         case "pq": return .hdr10
         case "hlg": return .hlg
@@ -15,17 +27,28 @@ struct DisplayCriteriaDetector {
 
     mutating func reset() {
         lastCriteria = nil
+        frameRate = nil
     }
 
-    mutating func update(primaries: String?, gamma: String?, fps: Double) -> (mode: HDRMode, fps: Double)? {
-        let mode = Self.classifyHDRMode(primaries: primaries, gamma: gamma)
-        let frameRate = fps <= 0 ? 24.0 : fps
-        if let lastCriteria, lastCriteria.mode == mode && lastCriteria.fps == frameRate {
+    mutating func update(primaries: String?, gamma: String?, fps: Double?...) -> (mode: HDRMode, fps: Double)? {
+        guard let mode = Self.classifyHDRMode(primaries: primaries, gamma: gamma) else { return nil }
+        if frameRate == nil {
+            frameRate = fps.compactMap { $0 }.first { $0 > 0 && $0 <= Self.maxFrameRate }
+        }
+        // Leave the display as it is for SDR without a rate: a guessed 24 would put 25 fps video on judder.
+        guard let resolvedFps = frameRate ?? (mode == .sdr ? nil : Self.defaultFrameRate) else { return nil }
+        if let lastCriteria, lastCriteria.mode == mode && lastCriteria.fps == resolvedFps {
             return nil
         }
-        lastCriteria = (mode, frameRate)
+        lastCriteria = (mode, resolvedFps)
         return lastCriteria
     }
+}
+
+/// The player that has the tvOS display: the last to come on screen or to ask for criteria.
+/// A player that leaves gives the display back only while it still has it.
+enum DisplayOwner {
+    @MainActor static weak var current: AnyObject?
 }
 
 enum DisplayFormatDescriptionFactory {

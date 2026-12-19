@@ -1143,7 +1143,7 @@ final class MPVLayerRenderer {
             logDeinterlaceActive(atReconfig: true)
             // On tvOS, mpv can first expose color properties here.
             // See https://github.com/streamyfin/streamyfin/issues/1902
-            detectHDRMode(requireActiveVideo: true)
+            detectHDRMode()
         case MPV_EVENT_START_FILE:
             #if os(iOS)
             videoToolboxRecovery = VideoToolboxRecovery()
@@ -1221,9 +1221,6 @@ final class MPVLayerRenderer {
                 }
             }
 
-            // Detect HDR mode for tvOS display switching
-            detectHDRMode()
-
         case MPV_EVENT_SEEK:
             // Seek started - show loading indicator and enable immediate progress updates
             isSeeking = true
@@ -1246,6 +1243,10 @@ final class MPVLayerRenderer {
                 refreshVideoToolboxRecovery(handle)
             }
             #endif
+            // A rate or a colour param missing at the reconfigs may be there by now.
+            if !displayCriteriaDetector.hasFrameRate {
+                detectHDRMode()
+            }
             let generation = activeLoadGeneration
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }
@@ -1539,6 +1540,12 @@ final class MPVLayerRenderer {
         return withUnsafeMutablePointer(to: &value) { mutablePointer in
             return mpv_get_property(handle, name, format, mutablePointer)
         }
+    }
+
+    private func frameRate(handle: OpaquePointer, name: String) -> Double? {
+        var fps: Double = 0
+        guard getProperty(handle: handle, name: name, format: MPV_FORMAT_DOUBLE, value: &fps) >= 0 else { return nil }
+        return fps
     }
     
     @inline(__always)
@@ -2193,28 +2200,18 @@ final class MPVLayerRenderer {
     // MARK: - HDR Detection
 
     /// Detects the HDR mode of the currently playing video by reading mpv properties
-    private func detectHDRMode(requireActiveVideo: Bool = false) {
-        guard let handle = mpv else { return }
-
-        if requireActiveVideo {
-            var width: Int64 = 0
-            guard !isLoadPending,
-                  getProperty(handle: handle, name: "video-params/w", format: MPV_FORMAT_INT64, value: &width) >= 0,
-                  width > 0 else {
-                return
-            }
-        }
+    private func detectHDRMode() {
+        guard let handle = mpv, !isLoadPending else { return }
 
         // Get video color properties
         let primaries = getStringProperty(handle: handle, name: "video-params/primaries")
         let gamma = getStringProperty(handle: handle, name: "video-params/gamma")
 
-        // Get FPS for display criteria
-        var fps: Double = 0
-        getProperty(handle: handle, name: "container-fps", format: MPV_FORMAT_DOUBLE, value: &fps)
-        guard let result = displayCriteriaDetector.update(primaries: primaries, gamma: gamma, fps: fps) else {
-            return
-        }
+        guard let result = displayCriteriaDetector.update(
+            primaries: primaries, gamma: gamma,
+            fps: frameRate(handle: handle, name: "container-fps"),
+            frameRate(handle: handle, name: "estimated-vf-fps")
+        ) else { return }
 
         Logger.shared.log("HDR Detection - primaries: \(primaries ?? "nil"), gamma: \(gamma ?? "nil"), fps: \(result.fps)", type: "Info")
         Logger.shared.log("HDR Detection - detected mode: \(result.mode)", type: "Info")

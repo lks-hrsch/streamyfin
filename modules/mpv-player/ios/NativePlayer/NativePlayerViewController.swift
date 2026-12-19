@@ -375,6 +375,8 @@ final class NativePlayerViewController: UIViewController {
 		// view joined a window — no focus system existed and the kick was
 		// dropped. Re-assert now that focus updates can resolve.
 		focusCoordinator.refresh()
+		// An embedded view that just left must not reset the display when its grace delay runs out.
+		DisplayOwner.current = self
 		if let pending = pendingDisplayCriteria {
 			applyDisplayCriteria(for: pending.mode, fps: pending.fps)
 		}
@@ -829,23 +831,21 @@ final class NativePlayerViewController: UIViewController {
 	// MARK: tvOS Display Criteria
 
 	private func applyDisplayCriteria(for hdrMode: HDRMode, fps: Float) {
+		// Kept after applying, for viewDidAppear to ask again.
 		pendingDisplayCriteria = (hdrMode, fps)
-		guard #available(tvOS 17.0, *), let window = view.window else { return }
-		let manager = window.avDisplayManager
-		guard fps > 0, let formatDescription = DisplayFormatDescriptionFactory.createFormatDescription(for: hdrMode) else {
-			manager.preferredDisplayCriteria = nil
-			pendingDisplayCriteria = nil
-			return
-		}
-		manager.preferredDisplayCriteria = AVDisplayCriteria(
+		// Only while on screen: a detection that lands after viewWillDisappear reset the display
+		// must not set it again.
+		guard #available(tvOS 17.0, *), isViewVisible, let window = view.window, fps > 0,
+			let formatDescription = DisplayFormatDescriptionFactory.createFormatDescription(for: hdrMode)
+		else { return }
+		window.avDisplayManager.preferredDisplayCriteria = AVDisplayCriteria(
 			refreshRate: fps,
 			formatDescription: formatDescription
 		)
-		pendingDisplayCriteria = nil
+		DisplayOwner.current = self
 	}
 
 	private func resetDisplayCriteria() {
-		pendingDisplayCriteria = nil
 		guard #available(tvOS 17.0, *), let window = view.window else { return }
 		window.avDisplayManager.preferredDisplayCriteria = nil
 	}
