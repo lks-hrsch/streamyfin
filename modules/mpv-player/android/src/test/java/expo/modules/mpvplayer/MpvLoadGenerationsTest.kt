@@ -202,4 +202,34 @@ class MpvLoadGenerationsTest {
         generations.onStartFile(null)
         assertNull(generations.onIdle())
     }
+
+    @Test fun aLoadTimedOutIsReportedOnce() {
+        val generations = MpvLoadGenerations()
+        val first = generations.load(entryId = 1)
+        assertTrue(generations.onTimeout(first))
+        assertFalse(generations.onTimeout(first))
+        generations.onStartFile(1)
+        assertNull(generations.onIdle())
+    }
+
+    @Test fun anIdleThatReportedALoadLeavesItsTimerNothing() {
+        val (generations, first) = playing()
+        assertEquals(first, generations.onIdle())
+        assertFalse(generations.onTimeout(first))
+    }
+
+    @Test fun aReplacedLoadsTimerDoesNothingAndTheNewLoadsDoes() {
+        val generations = MpvLoadGenerations()
+        val first = generations.load(entryId = 1)
+        val second = generations.load(entryId = 2)
+        assertFalse(generations.onTimeout(first))
+        assertTrue(generations.onTimeout(second))
+    }
+
+    @Test fun afterResetTheTimerDoesNothing() {
+        val generations = MpvLoadGenerations()
+        val first = generations.load(entryId = 1)
+        generations.reset()
+        assertFalse(generations.onTimeout(first))
+    }
 }

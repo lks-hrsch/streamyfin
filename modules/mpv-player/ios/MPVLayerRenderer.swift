@@ -169,6 +169,8 @@ final class MPVLayerRenderer {
     /// file never starts, so a start is matched by its entry, not by order.
     private var pendingLoads: [(generation: UInt, entryId: Int64?)] = []
     private var latestLoadGeneration: UInt = 0
+    /// Queue-confined: the load whose failure was reported.
+    private var reportedFailureGeneration: UInt = 0
     private var activeLoadGeneration: UInt = 0
     private var activeVideoURL: URL?
     private var activeLoadUsedCachedCaFile = false
@@ -918,6 +920,8 @@ final class MPVLayerRenderer {
                 self.pendingInitialSubtitlesGeneration = nil
                 Logger.shared.log("loadfile was refused (\(status)), positions stay held back", type: "Error")
                 self.notifyLoadFailure(generation: loadGeneration)
+            } else {
+                self.armLoadTimeout(generation: loadGeneration)
             }
         }
     }
@@ -936,6 +940,20 @@ final class MPVLayerRenderer {
             pendingLoads.removeAll { $0.generation == loadGeneration }
         }
         return status
+    }
+
+    /// mpv reports nothing while a server answers every request slowly, so a load that never opens ends here.
+    /// Never cancelled: a newer load or stop() fails `isCurrentLoad`.
+    private func armLoadTimeout(generation: UInt) {
+        queue.asyncAfter(deadline: .now() + .milliseconds(MpvLoadFailure.timeoutMs)) { [weak self] in
+            guard let self, let handle = self.mpv, self.isCurrentLoad(generation, on: handle) else { return }
+            // A file with tracks did open: never fail what may be playing.
+            var tracks: Int64 = 0
+            guard self.getProperty(handle: handle, name: "track-list/count", format: MPV_FORMAT_INT64, value: &tracks) >= 0,
+                  tracks == 0 else { return }
+            Logger.shared.log("mpv opened nothing in time, giving up on the load", type: "Error")
+            self.notifyLoadFailure(generation: generation)
+        }
     }
 
     /// The `playlist_entry_id` field of a loadfile result.
@@ -1111,6 +1129,9 @@ final class MPVLayerRenderer {
     }
     
     private func notifyLoadFailure(generation: UInt) {
+        guard MpvLoadFailure.claim(generation, reported: &reportedFailureGeneration) else { return }
+        // Ends the walk through a failed HLS open's segments, and an open still hanging.
+        if let handle = mpv { command(handle, ["stop"]) }
         isLoading = false
         DispatchQueue.main.async { [weak self] in
             guard let self, self.requestedLoadGeneration == generation else { return }

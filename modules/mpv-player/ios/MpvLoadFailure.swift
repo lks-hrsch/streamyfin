@@ -8,7 +8,19 @@ import Foundation
 /// libmpv 1.0 passes no END_FILE reason.
 enum MpvLoadFailure {
     /// Shown under the player's own "Playback error" title, as on Android.
+    /// Mirrored in constants/Playback.ts (JS keeps it out of Sentry).
     static let message = "mpv could not load the media"
+
+    /// How long a loadfile may take to open a file, in ms. Mirrors MPV_LOAD_TIMEOUT_MS in constants/Playback.ts.
+    static let timeoutMs = 90_000
+
+    /// Whether to report that the load `generation` failed: once per load, since a failed HLS open ends with
+    /// one error per segment and the load timer follows. `reported` keeps the claim.
+    static func claim(_ generation: UInt, reported: inout UInt) -> Bool {
+        guard reported != generation else { return false }
+        reported = generation
+        return true
+    }
 
     /// Whether an end of file, `endedWithError` when mpv gave MPV_END_FILE_REASON_ERROR,
     /// gave up on the file the latest load asked for: that load's file started

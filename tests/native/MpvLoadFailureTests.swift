@@ -21,6 +21,14 @@ enum MpvLoadFailureTests {
         expect(MpvLoadFailure.isFailure(endedWithError: false, activeGeneration: 1, latestGeneration: 1),
                false, "an end that is not an error")
 
+        // A failed HLS open ends with one error per segment and the load timer follows:
+        // each load's failure is reported once.
+        var reported: UInt = 0
+        expect(MpvLoadFailure.claim(1, reported: &reported), true, "first claim for load 1")
+        expect(MpvLoadFailure.claim(1, reported: &reported), false, "second claim for load 1")
+        expect(MpvLoadFailure.claim(2, reported: &reported), true, "first claim for load 2")
+        expect(MpvLoadFailure.claim(2, reported: &reported), false, "second claim for load 2")
+
         print("MpvLoadFailureTests passed")
     }
 }

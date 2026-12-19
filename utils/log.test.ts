@@ -379,6 +379,20 @@ describe("logAndCaptureError — what is kept local", () => {
     );
     expect(mockCaptured).toHaveLength(1);
   });
+
+  test("a stream mpv could not open is logged and not sent", () => {
+    logAndCaptureError(
+      "NativePlayer playback error",
+      "mpv could not load the media",
+    );
+    expect(mockCaptured).toHaveLength(0);
+    expect(readFromLog()).toHaveLength(1);
+  });
+
+  test("any other native player error is still sent", () => {
+    logAndCaptureError("NativePlayer playback error", "The decoder died");
+    expect(mockCaptured).toHaveLength(1);
+  });
 });
 
 // A library renamed or deleted: ids restored from an earlier session's cache,
