@@ -26,7 +26,8 @@ jobs:
     name: 🐢 Reassure
     if: github.event.action != 'labeled' || github.event.label.name == 'perf'
     runs-on: ubuntu-26.04
-    timeout-minutes: 30
+    # A release PR can measure the base three times: its scenarios fail on the old base and start over.
+    timeout-minutes: 60
     env:
       BASE_REF: ${{ github.event.pull_request.base.ref || 'develop' }}
     steps:
