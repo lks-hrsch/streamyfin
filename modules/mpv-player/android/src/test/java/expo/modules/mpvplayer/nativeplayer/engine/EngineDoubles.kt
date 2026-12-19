@@ -61,7 +61,7 @@ internal class RecordingLocalEngine : RemoteOnlyEngine(), PlayerEngine {
     override fun detachSurface() { rendered += "detachSurface" }
     override fun updateSurfaceSize(width: Int, height: Int) { rendered += "updateSurfaceSize $width $height" }
     override fun isVideoOutputBroken() = false
-    override fun recoverVideoOutput(surface: Surface?) {}
+    override fun recoverVideoOutput(surface: Surface?) { rendered += "recoverVideoOutput" }
     override fun setSubtitlePosition(position: Int) {}
     override fun setSubtitleScale(scale: Double) { rendered += "setSubtitleScale $scale" }
     override fun setSubtitleDelay(seconds: Double) { rendered += "setSubtitleDelay $seconds" }

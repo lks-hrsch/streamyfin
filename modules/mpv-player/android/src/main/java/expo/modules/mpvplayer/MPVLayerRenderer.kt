@@ -176,6 +176,8 @@ class MPVLayerRenderer(
     @Volatile private var activeSeekReportRequestId: Long? = null
     // Which file the position values belong to; see MpvLoadGenerations.
     private val loadGenerations = MpvLoadGenerations()
+    // The timer of the latest load; see armLoadTimeout.
+    private var loadTimeout: Runnable? = null
     // A play or pause asked for before the first load; see MpvStartupPause.
     private val startupPause = MpvStartupPause()
 
@@ -451,6 +453,7 @@ class MPVLayerRenderer(
 
     override fun stop() {
         invalidateSeekReports()
+        cancelLoadTimeout()
         startupPause.clear()
         // Released by the teardown below, once mpv no longer renders into it.
         val sink = offscreenSink
@@ -796,17 +799,25 @@ class MPVLayerRenderer(
 
     /**
      * mpv reports nothing while a server answers every request slowly, so a load that never opens ends here.
-     * Never cancelled: a newer load or a teardown makes it a no-op.
+     * A newer load or a teardown cancels it: left to run out, it would hold a closed player's activity.
      */
     private fun armLoadTimeout(generation: Long) {
-        mainHandler.postDelayed({
+        cancelLoadTimeout()
+        val timeout = Runnable {
             // A file with tracks did open, and an unreadable count says nothing: never fail what may be playing.
-            if (!isRunning || mpv?.getPropertyInt("track-list/count") != 0) return@postDelayed
-            if (!loadGenerations.onTimeout(generation)) return@postDelayed
+            if (!isRunning || mpv?.getPropertyInt("track-list/count") != 0) return@Runnable
+            if (!loadGenerations.onTimeout(generation)) return@Runnable
             Log.w(TAG, "mpv opened nothing in time, giving up on the load")
             mpv?.command(arrayOf("stop"))
             reportLoadFailure(generation)
-        }, LOAD_TIMEOUT_MS)
+        }
+        loadTimeout = timeout
+        mainHandler.postDelayed(timeout, LOAD_TIMEOUT_MS)
+    }
+
+    private fun cancelLoadTimeout() {
+        loadTimeout?.let(mainHandler::removeCallbacks)
+        loadTimeout = null
     }
 
     /**
