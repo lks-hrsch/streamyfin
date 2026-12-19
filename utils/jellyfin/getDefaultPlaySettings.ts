@@ -18,10 +18,15 @@ import { SubtitlePlaybackMode } from "@jellyfin/sdk/lib/generated-client";
 import type { Bitrate } from "@/components/BitrateSelector";
 import { AUTO_BITRATE } from "@/utils/bitrate";
 import { closestLanguageMatches, langEq } from "@/utils/jellyfin/subtitleUtils";
-import { getSeriesTrackMemory } from "@/utils/seriesTrackMemory";
+import {
+  getSeriesTrackMemory,
+  type SeriesTrackMemory,
+} from "@/utils/seriesTrackMemory";
+import { SUBTITLES_OFF } from "@/utils/subtitles/subtitleIndex";
 import { type Settings } from "../atoms/settings";
 import {
   AudioStreamRanker,
+  type RankableTrack,
   StreamRanker,
   SubtitleStreamRanker,
 } from "../streamRanker";
@@ -77,6 +82,121 @@ function findTrackByLanguage(
   // Prefer default track if multiple match
   const defaultTrack = candidates.find((s) => s.IsDefault);
   return defaultTrack?.Index ?? candidates[0]?.Index;
+}
+
+/**
+ * Stands for the remembered track in the list it is ranked against. Neither -1
+ * ("subtitles off", which the ranker answers without ranking) nor the sidecar
+ * indexes (-100 and below) can be it, and no real stream has a negative one.
+ */
+const REMEMBERED_TRACK_INDEX = -2;
+
+/**
+ * The track a series remembered, found by the ranker that carries a pick to the
+ * next episode, so a fresh start and a next episode weigh a pick the same way.
+ * They can still differ on a tie: here the track the file marks as default
+ * wins, there the one at the picked track's position.
+ *
+ * Only what the track was is known here, not where it sat in its episode: it is
+ * listed after every real track, so that no position can score, or the first
+ * track of the language would outscore the one picked on the codec alone.
+ * Without a match the caller falls back to the language.
+ */
+function rankRemembered(
+  type: "Audio" | "Subtitle",
+  remembered: RankableTrack | undefined,
+  language: string | undefined,
+  streams: MediaStream[],
+): number | undefined {
+  // A build that knows nothing of rankable tracks may have rewritten the
+  // language since, and a track of another language is not a pick of this one.
+  if (!remembered || !language || remembered.Language !== language) {
+    return undefined;
+  }
+  const result: Record<string, unknown> = { matched: false };
+  new StreamRanker(
+    type === "Audio" ? new AudioStreamRanker() : new SubtitleStreamRanker(),
+  ).rankStream(
+    REMEMBERED_TRACK_INDEX,
+    {
+      MediaStreams: [
+        ...streams,
+        { ...remembered, Type: type, Index: REMEMBERED_TRACK_INDEX },
+      ],
+    },
+    // The ranker keeps the first of equal scores; the language lookup it
+    // refines took the track the file marks as default, so list it first.
+    [...streams].sort((a, b) => Number(!!b.IsDefault) - Number(!!a.IsDefault)),
+    result,
+  );
+  if (!result.matched) return undefined;
+  const index = result[`Default${type}StreamIndex`] as number;
+  // The ranker keeps a track on language, codec, title and flags, and for a
+  // remembered track without a usable language ("und") on the last three alone,
+  // so a track of any language can come back; only the language says it is one.
+  const found = streams.find((s) => s.Type === type && s.Index === index);
+  return found && langEq(found.Language, language) ? index : undefined;
+}
+
+/** The track the series memory names in `streams`, by variant, then language. */
+function fromSeriesMemory(
+  type: "Audio" | "Subtitle",
+  memory: SeriesTrackMemory,
+  streams: MediaStream[],
+): number | undefined {
+  if (type === "Subtitle" && memory.subtitleLang === "off") {
+    return SUBTITLES_OFF;
+  }
+  const [language, track] =
+    type === "Audio"
+      ? [memory.audioLang, memory.audioTrack]
+      : [memory.subtitleLang, memory.subtitleTrack];
+  if (!language) return undefined;
+  return (
+    rankRemembered(type, track, language, streams) ??
+    findTrackByLanguage(streams, language, type)
+  );
+}
+
+/**
+ * Whether the track a carry would take to the next episode is the series pick,
+ * or one the series memory cannot hold.
+ *
+ * With the remember setting on, every pick of a track with a language is
+ * remembered, so a track of another language or variant than the remembered
+ * one is not the series pick: it is what an episode without the pick fell back
+ * to, or a track of another series. Carried on, a fallback would outlive the
+ * episode that needed it, and the next episode would start on other tracks
+ * after autoplay than after a fresh start.
+ */
+function carriesSeriesPick(
+  type: "Audio" | "Subtitle",
+  previousIndex: number,
+  previousSource: MediaSourceInfo,
+  memory: SeriesTrackMemory,
+): boolean {
+  const [language, remembered] =
+    type === "Audio"
+      ? [memory.audioLang, memory.audioTrack]
+      : [memory.subtitleLang, memory.subtitleTrack];
+  // A subtitle showing under a remembered "off" is no fallback: the mute
+  // automation switched it on and counts on the carry to find it on the next
+  // episode, or it is a pick the memory cannot hold.
+  if (!language || language === "off") return true;
+  if (type === "Subtitle" && previousIndex === SUBTITLES_OFF) return false;
+  const previous = previousSource.MediaStreams?.find(
+    (s) => s.Type === type && s.Index === previousIndex,
+  );
+  // A track without a language is never remembered, so it may be a pick made
+  // since the remembered one.
+  if (!previous?.Language || previous.Language === "und") return true;
+  if (!langEq(previous.Language, language)) return false;
+  // A remembered track of another language is stale, see rankRemembered.
+  if (!remembered || remembered.Language !== language) return true;
+  return (
+    !!previous.IsForced === !!remembered.IsForced &&
+    !!previous.IsHearingImpaired === !!remembered.IsHearingImpaired
+  );
 }
 
 /**
@@ -252,15 +372,38 @@ export function getDefaultPlaySettings(
   let matchedPreviousAudio = false;
   let matchedPreviousSubtitle = false;
 
+  const memory =
+    item.Type === "Episode" && item.SeriesId && settings
+      ? getSeriesTrackMemory(item.SeriesId)
+      : undefined;
+
   // Try to match previous selections (sequential play)
   const picked = previous?.pickedOn;
   const subtitleSource = picked ? picked.subtitle : previous?.source;
   const audioSource = picked ? picked.audio : previous?.source;
+  // The carry is fresher than the series memory, unless the track it would
+  // hand on is what the previous episode fell back to without the series
+  // pick: then the memory below goes first. A pick for this same item is the
+  // user's whatever the memory holds.
+  const handsOnFallback = (
+    type: "Audio" | "Subtitle",
+    previousIndex: number,
+    previousSource: MediaSourceInfo,
+  ) =>
+    !picked &&
+    !!memory &&
+    !carriesSeriesPick(type, previousIndex, previousSource, memory) &&
+    fromSeriesMemory(type, memory, streams) !== undefined;
   if (previous?.indexes && settings) {
     if (
       subtitleSource &&
       (picked || settings.rememberSubtitleSelections) &&
-      previous.indexes.subtitleIndex !== undefined
+      previous.indexes.subtitleIndex !== undefined &&
+      !handsOnFallback(
+        "Subtitle",
+        previous.indexes.subtitleIndex,
+        subtitleSource,
+      )
     ) {
       const ranker = new StreamRanker(new SubtitleStreamRanker());
       const result = {
@@ -284,7 +427,8 @@ export function getDefaultPlaySettings(
     if (
       audioSource &&
       (picked || settings.rememberAudioSelections) &&
-      previous.indexes.audioIndex !== undefined
+      previous.indexes.audioIndex !== undefined &&
+      !handsOnFallback("Audio", previous.indexes.audioIndex, audioSource)
     ) {
       const ranker = new StreamRanker(new AudioStreamRanker());
       const result = { DefaultAudioStreamIndex: audioIndex, matched: false };
@@ -303,37 +447,22 @@ export function getDefaultPlaySettings(
   }
 
   // Per-series memory: a track deliberately picked in the player is stored
-  // by language per series and beats server defaults on a fresh session.
-  // The sequential-play carry-over above is fresher and wins when it matched.
-  if (item.Type === "Episode" && item.SeriesId && settings) {
-    const memory = getSeriesTrackMemory(item.SeriesId);
-    if (memory) {
-      if (
-        settings.rememberAudioSelections &&
-        !matchedPreviousAudio &&
-        memory.audioLang
-      ) {
-        const match = findTrackByLanguage(streams, memory.audioLang, "Audio");
-        if (match !== undefined) {
-          audioIndex = match;
-          matchedPreviousAudio = true;
-        }
+  // per series, by language and by what the track was, and beats server
+  // defaults on a fresh session.
+  // The sequential-play carry-over above wins where it matched.
+  if (memory && settings) {
+    if (settings.rememberAudioSelections && !matchedPreviousAudio) {
+      const match = fromSeriesMemory("Audio", memory, streams);
+      if (match !== undefined) {
+        audioIndex = match;
+        matchedPreviousAudio = true;
       }
-      if (settings.rememberSubtitleSelections && !matchedPreviousSubtitle) {
-        if (memory.subtitleLang === "off") {
-          subtitleIndex = -1;
-          matchedPreviousSubtitle = true;
-        } else if (memory.subtitleLang) {
-          const match = findTrackByLanguage(
-            streams,
-            memory.subtitleLang,
-            "Subtitle",
-          );
-          if (match !== undefined) {
-            subtitleIndex = match;
-            matchedPreviousSubtitle = true;
-          }
-        }
+    }
+    if (settings.rememberSubtitleSelections && !matchedPreviousSubtitle) {
+      const match = fromSeriesMemory("Subtitle", memory, streams);
+      if (match !== undefined) {
+        subtitleIndex = match;
+        matchedPreviousSubtitle = true;
       }
     }
   }

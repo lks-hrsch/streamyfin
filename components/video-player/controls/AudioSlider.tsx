@@ -13,9 +13,15 @@ import {
 
 interface AudioSliderProps {
   setVisibility: (show: boolean) => void;
+  onSlidingStart?: () => void;
+  onSlidingComplete?: () => void;
 }
 
-const AudioSlider: React.FC<AudioSliderProps> = ({ setVisibility }) => {
+const AudioSlider: React.FC<AudioSliderProps> = ({
+  setVisibility,
+  onSlidingStart,
+  onSlidingComplete,
+}) => {
   const isTv = Platform.isTV;
 
   const volume = useSharedValue<number>(50); // Explicitly type as number
@@ -96,6 +102,8 @@ const AudioSlider: React.FC<AudioSliderProps> = ({ setVisibility }) => {
         maximumValue={max}
         thumbWidth={0}
         onValueChange={handleValueChange}
+        onSlidingStart={onSlidingStart}
+        onSlidingComplete={onSlidingComplete}
         renderBubble={() => null}
         renderThumb={() => null}
         containerStyle={{

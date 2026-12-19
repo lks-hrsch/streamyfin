@@ -14,6 +14,7 @@ internal open class RemoteOnlyEngine : ChromeEngine {
     override var currentPosition = 0.0
     override var duration = 0.0
     override val isTv = false
+    override var currentItemId: String? = null
     var played = 0
     var pauses = 0
     val seeks = mutableListOf<String>()
@@ -60,7 +61,7 @@ internal class RecordingLocalEngine : RemoteOnlyEngine(), PlayerEngine {
     override fun detachSurface() { rendered += "detachSurface" }
     override fun updateSurfaceSize(width: Int, height: Int) { rendered += "updateSurfaceSize $width $height" }
     override fun isVideoOutputBroken() = false
-    override fun recoverVideoOutput(surface: Surface?) {}
+    override fun recoverVideoOutput(surface: Surface?) { rendered += "recoverVideoOutput" }
     override fun setSubtitlePosition(position: Int) {}
     override fun setSubtitleScale(scale: Double) { rendered += "setSubtitleScale $scale" }
     override fun setSubtitleDelay(seconds: Double) { rendered += "setSubtitleDelay $seconds" }

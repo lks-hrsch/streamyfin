@@ -4,7 +4,7 @@ import { type PropsWithChildren, useCallback } from "react";
 import { TouchableOpacity, type TouchableOpacityProps } from "react-native";
 import useRouter from "@/hooks/useAppRouter";
 import { useItemActionSheet } from "@/hooks/useItemActionSheet";
-import { getItemNavigation } from "@/utils/itemNavigation";
+import { getItemNavigation, isAudiobookLibrary } from "@/utils/itemNavigation";
 
 // Where it lived before it moved to utils/, so hooks can resolve a route
 // without loading this pressable and its action sheet.
@@ -21,6 +21,11 @@ export const itemRouter = (item: BaseItemDto, from: string) => {
 
   if ("CollectionType" in item && item.CollectionType === "music") {
     return `/(auth)/(tabs)/(libraries)/music/${item.Id}`;
+  }
+
+  // Audiobooks have no TV player: TV keeps the generic library.
+  if (isAudiobookLibrary(item)) {
+    return `/(auth)/(tabs)/(libraries)/audiobooks/${item.Id}`;
   }
 
   if (item.Type === "Series") {
@@ -68,7 +73,10 @@ export const TouchableItemRouter: React.FC<PropsWithChildren<Props>> = ({
   const handlePress = useCallback(() => {
     // Force music libraries to navigate via the explicit string route.
     // This avoids losing the dynamic [libraryId] param when going through a nested navigator.
-    if ("CollectionType" in item && item.CollectionType === "music") {
+    if (
+      ("CollectionType" in item && item.CollectionType === "music") ||
+      isAudiobookLibrary(item)
+    ) {
       router.push(itemRouter(item, from) as any);
       return;
     }

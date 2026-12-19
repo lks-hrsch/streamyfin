@@ -5,6 +5,7 @@ import {
 } from "@jellyfin/sdk/lib/generated-client/models";
 import { type AxiosResponse, isAxiosError, isCancel } from "axios";
 import { JELLYFIN_ID_PATTERN } from "@/constants/Jellyfin";
+import { MPV_LOAD_FAILED_MESSAGE } from "@/constants/Playback";
 
 /**
  * Marks errors that are user-facing outcomes rather than app defects — a
@@ -230,14 +231,15 @@ export const isGatewayPageError = (error: unknown): boolean => {
 /**
  * True for a failure that comes from where the user is and what stands
  * between them and their server, rather than from the app: no answer, a
- * gateway that could not reach the server, or a gateway that refused the
- * request itself or answered it with a page of its own. Logged locally,
- * never reported.
+ * gateway that could not reach the server, a gateway that refused the
+ * request itself or answered it with a page of its own, or a stream the
+ * player could not open. Logged locally, never reported.
  */
 export const isEnvironmentError = (error: unknown): boolean =>
   isConnectivityError(error) ||
   isGatewayBlockError(error) ||
-  isGatewayPageError(error);
+  isGatewayPageError(error) ||
+  error === MPV_LOAD_FAILED_MESSAGE;
 
 export const isExpectedError = (error: unknown): boolean =>
   error !== null &&

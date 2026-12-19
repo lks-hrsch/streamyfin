@@ -15,6 +15,10 @@ interface CenterControlsProps {
   isBuffering: boolean;
   showAudioSlider: boolean;
   setShowAudioSlider: (show: boolean) => void;
+  /** A drag on the brightness or volume slider starts. */
+  onSlidingStart?: () => void;
+  /** That drag ends. */
+  onSlidingComplete?: () => void;
   togglePlay: () => void;
   handleSkipBackward: () => void;
   handleSkipForward: () => void;
@@ -32,6 +36,8 @@ export const CenterControls: FC<CenterControlsProps> = ({
   isBuffering,
   showAudioSlider,
   setShowAudioSlider,
+  onSlidingStart,
+  onSlidingComplete,
   togglePlay,
   handleSkipBackward,
   handleSkipForward,
@@ -69,7 +75,10 @@ export const CenterControls: FC<CenterControlsProps> = ({
             bottom: 30,
           }}
         >
-          <BrightnessSlider />
+          <BrightnessSlider
+            onSlidingStart={onSlidingStart}
+            onSlidingComplete={onSlidingComplete}
+          />
         </View>
       )}
 
@@ -187,7 +196,11 @@ export const CenterControls: FC<CenterControlsProps> = ({
             opacity: showAudioSlider || showControls ? 1 : 0,
           }}
         >
-          <AudioSlider setVisibility={setShowAudioSlider} />
+          <AudioSlider
+            setVisibility={setShowAudioSlider}
+            onSlidingStart={onSlidingStart}
+            onSlidingComplete={onSlidingComplete}
+          />
         </View>
       )}
     </View>

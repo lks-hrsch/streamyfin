@@ -1,6 +1,5 @@
 import AVFAudio
 import AVFoundation
-import CoreMedia
 import ExpoModulesCore
 import MediaPlayer
 import UIKit
@@ -22,6 +21,10 @@ class MpvPlayerView: ExpoView {
 	let onError = EventDispatcher()
 	let onTracksReady = EventDispatcher()
 	let onPictureInPictureChange = EventDispatcher()
+	#if os(tvOS)
+	/// Kept after applying: a view that gets a window back asks again.
+	private var pendingDisplayCriteria: (mode: HDRMode, fps: Float)?
+	#endif
 
 	required init(appContext: AppContext? = nil) {
 		super.init(appContext: appContext)
@@ -74,9 +77,30 @@ class MpvPlayerView: ExpoView {
 		CATransaction.commit()
 	}
 
+	#if os(tvOS)
+	override func willMove(toWindow newWindow: UIWindow?) {
+		super.willMove(toWindow: newWindow)
+		// Not in deinit: by then the view has no window, so there is no display manager to reset.
+		if newWindow == nil, let oldWindow = window {
+			releaseDisplayCriteria(of: oldWindow)
+		}
+	}
+	#endif
+
 	override func didMoveToWindow() {
 		super.didMoveToWindow()
 		engine.setPictureInPictureHostVisible(window != nil)
+		#if os(tvOS)
+		if window != nil {
+			// The view on screen has the display before its first detection: router.replace
+			// takes the old view down while this one starts, often longer than the grace delay
+			// on a transcode, and the old view's reset in between would blank the TV twice.
+			DisplayOwner.current = self
+			if let pending = pendingDisplayCriteria {
+				setDisplayCriteria(for: pending.mode, fps: pending.fps)
+			}
+		}
+		#endif
 	}
 
 	// MARK: - Now Playing Info
@@ -281,9 +305,6 @@ class MpvPlayerView: ExpoView {
 	}
 
 	deinit {
-		#if os(tvOS)
-		resetDisplayCriteria()
-		#endif
 		engine.shutdown()
 	}
 }
@@ -348,53 +369,15 @@ extension MpvPlayerView: PlayerEngineDelegate {
 	}
 }
 
-// MARK: - tvOS HDR Display Criteria
+// MARK: - tvOS Display Criteria
 
 #if os(tvOS)
 import AVKit
-import CoreMedia
 
 extension MpvPlayerView {
-	/// Creates a CMFormatDescription with HDR metadata for display criteria
-	private func createHDRFormatDescription(hdrMode: HDRMode) -> CMFormatDescription? {
-		var formatDescription: CMFormatDescription?
-
-		// Build extensions dictionary for HDR color properties
-		var extensions: [String: Any] = [
-			kCMFormatDescriptionExtension_FullRangeVideo as String: true
-		]
-
-		switch hdrMode {
-		case .hdr10, .dolbyVision:
-			// HDR10 and Dolby Vision use BT.2020 primaries with PQ transfer function
-			extensions[kCMFormatDescriptionExtension_ColorPrimaries as String] = kCMFormatDescriptionColorPrimaries_ITU_R_2020
-			extensions[kCMFormatDescriptionExtension_TransferFunction as String] = kCMFormatDescriptionTransferFunction_SMPTE_ST_2084_PQ
-			extensions[kCMFormatDescriptionExtension_YCbCrMatrix as String] = kCMFormatDescriptionYCbCrMatrix_ITU_R_2020
-		case .hlg:
-			// HLG uses BT.2020 primaries with HLG transfer function
-			extensions[kCMFormatDescriptionExtension_ColorPrimaries as String] = kCMFormatDescriptionColorPrimaries_ITU_R_2020
-			extensions[kCMFormatDescriptionExtension_TransferFunction as String] = kCMFormatDescriptionTransferFunction_ITU_R_2100_HLG
-			extensions[kCMFormatDescriptionExtension_YCbCrMatrix as String] = kCMFormatDescriptionYCbCrMatrix_ITU_R_2020
-		case .sdr:
-			return nil
-		}
-
-		// Create a video format description with HDR extensions
-		// Using HEVC codec type and 4K resolution as typical HDR parameters
-		let status = CMVideoFormatDescriptionCreate(
-			allocator: kCFAllocatorDefault,
-			codecType: kCMVideoCodecType_HEVC,
-			width: 3840,
-			height: 2160,
-			extensions: extensions as CFDictionary,
-			formatDescriptionOut: &formatDescription
-		)
-
-		return status == noErr ? formatDescription : nil
-	}
-
-	/// Sets the preferred display criteria for HDR content on tvOS
+	/// Sets the preferred dynamic range and refresh rate on tvOS
 	func setDisplayCriteria(for hdrMode: HDRMode, fps: Float) {
+		pendingDisplayCriteria = (hdrMode, fps)
 		guard #available(tvOS 17.0, *) else {
 			print("🎬 HDR: AVDisplayCriteria requires tvOS 17.0+")
 			return
@@ -407,14 +390,8 @@ extension MpvPlayerView {
 
 		let manager = window.avDisplayManager
 
-		if hdrMode == .sdr {
-			print("🎬 HDR: Setting display criteria to SDR (nil)")
-			manager.preferredDisplayCriteria = nil
-			return
-		}
-
-		guard let formatDescription = createHDRFormatDescription(hdrMode: hdrMode) else {
-			print("🎬 HDR: Failed to create format description for \(hdrMode)")
+		guard fps > 0, let formatDescription = DisplayFormatDescriptionFactory.createFormatDescription(for: hdrMode) else {
+			print("🎬 HDR: No display criteria for \(hdrMode), fps: \(fps)")
 			return
 		}
 
@@ -423,14 +400,22 @@ extension MpvPlayerView {
 			refreshRate: fps,
 			formatDescription: formatDescription
 		)
+		DisplayOwner.current = self
 	}
 
-	/// Resets display criteria when playback ends
-	func resetDisplayCriteria() {
-		guard #available(tvOS 17.0, *) else { return }
-		guard let window = self.window else { return }
-		print("🎬 HDR: Resetting display criteria")
-		window.avDisplayManager.preferredDisplayCriteria = nil
+	/// Long enough for the next player to come on screen and take the display over, so it
+	/// does not switch back and forth between two files.
+	private static let displayCriteriaResetGrace: TimeInterval = 2
+
+	private func releaseDisplayCriteria(of window: UIWindow) {
+		guard #available(tvOS 17.0, *), DisplayOwner.current === self else { return }
+		DispatchQueue.main.asyncAfter(deadline: .now() + Self.displayCriteriaResetGrace) { [weak self] in
+			if let owner = DisplayOwner.current, owner !== self { return }
+			if self?.window != nil { return }
+			print("🎬 HDR: Resetting display criteria")
+			window.avDisplayManager.preferredDisplayCriteria = nil
+			DisplayOwner.current = nil
+		}
 	}
 }
 #endif

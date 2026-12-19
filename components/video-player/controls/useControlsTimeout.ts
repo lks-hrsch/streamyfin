@@ -42,7 +42,8 @@ export const useControlsTimeout = ({
   }, [showControls, isSliding, episodeView, timeout, onHideControls, disabled]);
 
   const handleControlsInteraction = useCallback(() => {
-    if (disabled || !showControls) return;
+    // The effect above holds the timer in these states; a touch must not start it.
+    if (disabled || !showControls || isSliding || episodeView) return;
 
     if (controlsTimeoutRef.current) {
       clearTimeout(controlsTimeoutRef.current);
@@ -50,7 +51,7 @@ export const useControlsTimeout = ({
     controlsTimeoutRef.current = setTimeout(() => {
       onHideControls();
     }, timeout);
-  }, [disabled, showControls, onHideControls, timeout]);
+  }, [disabled, showControls, isSliding, episodeView, onHideControls, timeout]);
 
   return {
     handleControlsInteraction,
