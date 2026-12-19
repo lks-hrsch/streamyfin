@@ -19,6 +19,7 @@ import {
   streamLanguageName,
   tagOriginalAudioTrack,
 } from "@/utils/jellyfin/trackLabel";
+import { type RankableTrack, rankableTrack } from "@/utils/streamRanker";
 import { localSubtitleIndex, SUBTITLES_OFF } from "./subtitleIndex";
 
 export type TrackRowKind =
@@ -43,6 +44,12 @@ export interface TrackMenuRow {
    * been refetched since the menu was built.
    */
   language?: string;
+  /**
+   * `kind: "server"` only; carried for the same reason as `language`. The
+   * language stays a field of its own because a burned-in row has one and no
+   * rankable track, and because the memory write gates on it.
+   */
+  rankable?: RankableTrack;
   /**
    * Selecting this row needs the server to re-process the stream rather than a
    * cheap in-player track switch.
@@ -159,6 +166,7 @@ export const buildSubtitleMenu = (
       selected: stream.Index === selectedIndex,
       kind: "server",
       language: stream.Language ?? undefined,
+      rankable: rankableTrack(stream),
       requiresReload:
         isTranscoding &&
         (needsReprocessing(stream) || needsReprocessing(current)),
@@ -223,6 +231,7 @@ export const buildAudioMenu = (
       selected: stream.Index === selectedIndex,
       kind: "server" as const,
       language: stream.Language ?? undefined,
+      rankable: rankableTrack(stream),
       // A transcoded stream carries only the encoded track, and a direct stream
       // never carries an external audio file: either choice has to be
       // re-negotiated with the server, which muxes the track in.

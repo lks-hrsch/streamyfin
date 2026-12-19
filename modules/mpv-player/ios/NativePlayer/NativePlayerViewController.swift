@@ -36,19 +36,19 @@ final class NativePlayerViewController: UIViewController {
 	private var cancellables: Set<AnyCancellable> = []
 	private var isViewVisible = false
 	#if os(tvOS)
-	/// Whether the current pan gesture is driving the scrub (a pan that
-	/// merely revealed hidden chrome must not).
-	private var panIsScrubbing = false
+	/// Decides whether the current clickpad pan is a swipe at all, or the
+	/// thumb resting, settling or making a press (see TVRemotePanGate).
+	private var remotePan = TVRemotePanGate()
+	/// The presses the thumb on the clickpad makes, or makes while resting
+	/// there: every press setupRemotePressRecognizers wires except Menu, which
+	/// abandons a scrub itself (handleMenuPress). addPressRecognizer fills it,
+	/// so a new press recognizer joins it.
+	private var thumbPressTypes: Set<UIPress.PressType> = []
 	/// All transport recognizers — disabled while the options panel is open
 	/// so SwiftUI focus owns the remote (a recognizer that fires on .select
 	/// would otherwise eat the press before the focused Button gets it).
 	private var remoteRecognizers: [UIGestureRecognizer] = []
-	/// The renderer's last report. Kept because the stream starts before this controller is
-	/// presented, so a detection can arrive while there is no window to ask the display through.
-	private var lastDetectedDisplay: DisplayCriteriaPolicy.Detection?
-	/// What the display was last asked for, so a repeat is not a second request. nil is nothing
-	/// asked, which is also what a reset leaves.
-	private var lastDisplayPlan: DisplayCriteriaPolicy.Plan?
+	private var pendingDisplayCriteria: (mode: HDRMode, fps: Float)?
 	#endif
 
 	init(engine: ChromeEngine, viewModel: PlayerViewModel, lockLandscape: Bool) {
@@ -254,11 +254,10 @@ final class NativePlayerViewController: UIViewController {
 				self?.view.layoutIfNeeded()
 			}
 			.store(in: &cancellables)
-		// Ask the window's AVDisplayManager to match the video's dynamic range and frame
-		// rate; without this HDR plays as SDR and 24 fps film judders on a 60 Hz mode.
+		// HDR: the old TV player requests matching display criteria from the
+		// window's AVDisplayManager — without this, HDR plays as SDR.
 		viewModel.onHDRModeDetected = { [weak self] mode, fps in
-			self?.lastDetectedDisplay = DisplayCriteriaPolicy.Detection(mode: mode, fps: fps)
-			self?.applyDisplayCriteria()
+			self?.applyDisplayCriteria(for: mode, fps: Float(fps))
 		}
 		#endif
 	}
@@ -376,11 +375,9 @@ final class NativePlayerViewController: UIViewController {
 		// view joined a window — no focus system existed and the kick was
 		// dropped. Re-assert now that focus updates can resolve.
 		focusCoordinator.refresh()
-		// On screen, this player has the display: an embedded view that just left must not reset
-		// it when its grace delay runs out, before or after this one has asked.
-		DisplayCriteriaPolicy.owner = self
-		// A detection that arrived before the window existed could not be applied then.
-		applyDisplayCriteria()
+		if let pending = pendingDisplayCriteria {
+			applyDisplayCriteria(for: pending.mode, fps: pending.fps)
+		}
 		#endif
 	}
 
@@ -548,8 +545,8 @@ final class NativePlayerViewController: UIViewController {
 		addPressRecognizer(for: .select, action: #selector(handleSelectPress))
 		addPressRecognizer(for: .leftArrow, action: #selector(handleLeftPress))
 		addPressRecognizer(for: .rightArrow, action: #selector(handleRightPress))
-		addPressRecognizer(for: .downArrow, action: #selector(handleDownPress))
-		addPressRecognizer(for: .upArrow, action: #selector(handleDownPress))
+		addPressRecognizer(for: .downArrow, action: #selector(showControlsForEdgePress))
+		addPressRecognizer(for: .upArrow, action: #selector(showControlsForEdgePress))
 
 		let pan = UIPanGestureRecognizer(target: self, action: #selector(handlePan(_:)))
 		view.addGestureRecognizer(pan)
@@ -597,6 +594,9 @@ final class NativePlayerViewController: UIViewController {
 	) {
 		let recognizer = UITapGestureRecognizer(target: self, action: action)
 		recognizer.allowedPressTypes = [NSNumber(value: pressType.rawValue)]
+		if pressType != .menu {
+			thumbPressTypes.insert(pressType)
+		}
 		view.addGestureRecognizer(recognizer)
 		if disabledWhilePanelOpen {
 			remoteRecognizers.append(recognizer)
@@ -675,6 +675,8 @@ final class NativePlayerViewController: UIViewController {
 	@objc private func handleLeftPress() {
 		if viewModel.isScrubbing {
 			nudgeScrub(by: -viewModel.seekBackwardSec)
+		} else if viewModel.isLive {
+			showControlsForEdgePress()
 		} else {
 			viewModel.seekBackward()
 			viewModel.flashSeekFeedback()
@@ -684,15 +686,16 @@ final class NativePlayerViewController: UIViewController {
 	@objc private func handleRightPress() {
 		if viewModel.isScrubbing {
 			nudgeScrub(by: viewModel.seekForwardSec)
+		} else if viewModel.isLive {
+			showControlsForEdgePress()
 		} else {
 			viewModel.seekForward()
 			viewModel.flashSeekFeedback()
 		}
 	}
 
-	/// Clickpad top/bottom-edge clicks (up/down keys in the simulator):
-	/// summon the chrome, like Select.
-	@objc private func handleDownPress() {
+	/// Top/bottom clicks summon the chrome, as do skip clicks on a live stream.
+	@objc private func showControlsForEdgePress() {
 		guard viewModel.errorMessage == nil, !viewModel.isScrubbing else { return }
 		viewModel.showControls()
 	}
@@ -701,58 +704,81 @@ final class NativePlayerViewController: UIViewController {
 	// Select/Play to commit, Menu to abandon — viewModel.beginScrub already
 	// pauses, endScrub seeks and resumes)
 
-	/// Seconds moved per pan point at rest — a slow drag gives fine control.
-	private static let panBaseSecondsPerPoint: Double = 0.05
-	/// Finger velocity (points/sec) at which acceleration reaches 2x base.
-	private static let panAccelerationReferenceVelocity: Double = 1000
-	/// Curve exponent: >1 keeps slow drags fine and rewards hard flicks.
-	private static let panAccelerationPower: Double = 1.5
-	/// Acceleration ceiling so a violent flick can't cross a whole film.
-	private static let panMaxSecondsPerPoint: Double = 1.0
+	/// Every press the thumb makes (thumbPressTypes) reaches the gate as it
+	/// goes down, before its recognizer acts on the release: the pan in
+	/// progress stops there, so the click's roll does not move a scrub the
+	/// press then commits. super keeps the responder chain as it was.
+	override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+		if presses.contains(where: { thumbPressTypes.contains($0.type) }) {
+			switch remotePan.pressBegan(at: CACurrentMediaTime()) {
+			case .nothing:
+				break
+			case .pan(let travel):
+				TVFocusLog.log.info(
+					"remote pan: stopped by a press inside the dead zone, \(Self.describe(travel), privacy: .public)")
+			case .scrub(let armedMillisecondsAgo):
+				TVFocusLog.log.info(
+					"remote pan: stopped by a press \(armedMillisecondsAgo, format: .fixed(precision: 0), privacy: .public) ms after it armed the scrub")
+			}
+		}
+		super.pressesBegan(presses, with: event)
+	}
 
 	@objc private func handlePan(_ gesture: UIPanGestureRecognizer) {
 		switch gesture.state {
 		case .began:
-			// A predominantly-vertical swipe never scrubs — it summons the
-			// chrome (focus mode) instead.
-			let velocity = gesture.velocity(in: view)
-			if !viewModel.isScrubbing, abs(velocity.y) > abs(velocity.x) {
-				panIsScrubbing = false
-				if viewModel.errorMessage == nil {
-					viewModel.showControls()
-				}
-				return
-			}
-			// Horizontal pan with the chrome hidden arms a scrub.
-			guard viewModel.isReadyToSeek,
-				viewModel.duration > 0, viewModel.errorMessage == nil
-			else {
-				panIsScrubbing = false
-				return
-			}
-			panIsScrubbing = true
-			if !viewModel.isScrubbing {
-				viewModel.beginScrub()
-			}
+			// The recognizer's own start travel is dropped, as it always was;
+			// the gate counts its dead zone from here.
 			gesture.setTranslation(.zero, in: view)
+			remotePan.begin(scrubArmed: viewModel.isScrubbing, at: CACurrentMediaTime())
 		case .changed:
-			guard panIsScrubbing, viewModel.duration > 0 else { return }
-			// Incremental deltas scaled by finger velocity (system-player
-			// feel): the same physical distance covers seconds when dragged
-			// slowly and minutes when flicked.
-			let dx = Double(gesture.translation(in: view).x)
+			let translation = gesture.translation(in: view)
 			gesture.setTranslation(.zero, in: view)
-			let speed = abs(Double(gesture.velocity(in: view).x))
-			let boost = pow(speed / Self.panAccelerationReferenceVelocity, Self.panAccelerationPower)
-			let rate = min(Self.panBaseSecondsPerPoint * (1 + boost), Self.panMaxSecondsPerPoint)
-			viewModel.updateScrub(
-				fraction: (viewModel.scrubPosition + dx * rate) / viewModel.duration)
+			let canScrub = viewModel.isReadyToSeek && viewModel.duration > 0
+				&& viewModel.errorMessage == nil
+			let action = remotePan.move(
+				dx: Double(translation.x), dy: Double(translation.y),
+				velocity: Double(gesture.velocity(in: view).x), canScrub: canScrub,
+				at: CACurrentMediaTime())
+			apply(action)
 		case .ended, .cancelled, .failed:
 			// Lifting the finger keeps the scrub armed; consecutive pans
 			// accumulate from the armed position.
-			panIsScrubbing = false
+			remotePan.end()
 		default:
 			break
+		}
+	}
+
+	/// Net travel and time for the `remote pan:` lines, the numbers that can
+	/// calibrate the gate's dead zone on a real remote.
+	private static func describe(_ travel: TVRemotePanGate.Travel) -> String {
+		String(format: "dx %+.0f dy %+.0f pt in %.0f ms", travel.x, travel.y, travel.milliseconds)
+	}
+
+	private func apply(_ action: TVRemotePanGate.Action) {
+		switch action {
+		case .none:
+			break
+		case .showControls(let travel):
+			// A predominantly-vertical swipe never scrubs — it summons the
+			// chrome (focus mode) instead.
+			TVFocusLog.log.info(
+				"remote pan: vertical swipe, chrome summoned, \(Self.describe(travel), privacy: .public)")
+			if viewModel.errorMessage == nil {
+				viewModel.showControls()
+			}
+		case .beginScrub(let seconds, let travel):
+			// Horizontal swipe with the chrome hidden arms a scrub, which the
+			// swipe's travel so far moves at once.
+			TVFocusLog.log.info(
+				"remote pan: horizontal swipe, scrub armed, \(Self.describe(travel), privacy: .public), moves \(seconds, format: .fixed(precision: 1), privacy: .public) s")
+			if !viewModel.isScrubbing {
+				viewModel.beginScrub()
+			}
+			nudgeScrub(by: seconds)
+		case .moveScrub(let seconds):
+			nudgeScrub(by: seconds)
 		}
 	}
 
@@ -800,29 +826,28 @@ final class NativePlayerViewController: UIViewController {
 		present(alert, animated: true)
 	}
 
-	// MARK: tvOS display criteria
+	// MARK: tvOS Display Criteria
 
-	private func applyDisplayCriteria() {
-		// Only while on screen: a detection that lands after viewWillDisappear has reset the
-		// display must not set it again, and viewDidAppear applies the one that came too early.
-		guard #available(tvOS 17.0, *), isViewVisible, let window = view.window,
-			let detected = lastDetectedDisplay
-		else { return }
-		// No plan (SDR whose rate is not known yet, as at the first reconfig of a file swapped in
-		// place) leaves the display, and so lastDisplayPlan, as they are.
-		guard let plan = DisplayCriteriaPolicy.plan(range: detected.mode, fps: detected.fps),
-			plan != lastDisplayPlan
-		else { return }
-		Logger.shared.log("Display criteria: \(plan.range) at \(plan.refreshRate) Hz", type: "Info")
-		DisplayCriteriaPolicy.apply(plan, to: window)
-		lastDisplayPlan = plan
-		DisplayCriteriaPolicy.owner = self
+	private func applyDisplayCriteria(for hdrMode: HDRMode, fps: Float) {
+		pendingDisplayCriteria = (hdrMode, fps)
+		guard #available(tvOS 17.0, *), let window = view.window else { return }
+		let manager = window.avDisplayManager
+		guard fps > 0, let formatDescription = DisplayFormatDescriptionFactory.createFormatDescription(for: hdrMode) else {
+			manager.preferredDisplayCriteria = nil
+			pendingDisplayCriteria = nil
+			return
+		}
+		manager.preferredDisplayCriteria = AVDisplayCriteria(
+			refreshRate: fps,
+			formatDescription: formatDescription
+		)
+		pendingDisplayCriteria = nil
 	}
 
 	private func resetDisplayCriteria() {
-		lastDisplayPlan = nil
+		pendingDisplayCriteria = nil
 		guard #available(tvOS 17.0, *), let window = view.window else { return }
-		DisplayCriteriaPolicy.reset(window)
+		window.avDisplayManager.preferredDisplayCriteria = nil
 	}
 	#endif
 }
