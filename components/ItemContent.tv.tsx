@@ -88,6 +88,11 @@ import {
 import { isPlayableItem } from "@/utils/jellyfin/media/isPlayableItem";
 import { getPlayingRunTimeTicks } from "@/utils/jellyfin/mediaSourceVersion";
 import { streamLanguageName } from "@/utils/jellyfin/trackLabel";
+import {
+  pickAudio,
+  pickSubtitle,
+  selectVersion,
+} from "@/utils/jellyfin/tracksOnVersion";
 import { scaleSize } from "@/utils/scaleSize";
 import { rememberSeriesTrackFromRow } from "@/utils/seriesTrackMemory";
 import { savedSubtitleFiles } from "@/utils/subtitles/savedSubtitles";
@@ -425,9 +430,7 @@ export const ItemContentTV: React.FC<ItemContentTVProps> = React.memo(
     // otherwise the next episode comes back on the server's default track.
     const handleAudioChange = useCallback(
       (row: TrackMenuRow) => {
-        setSelectedOptions((prev) =>
-          prev ? { ...prev, audioIndex: row.index } : undefined,
-        );
+        setSelectedOptions((prev) => prev && pickAudio(prev, row.index));
         rememberSeriesTrackFromRow({
           item: itemWithSources ?? item,
           kind: "audio",
@@ -440,15 +443,14 @@ export const ItemContentTV: React.FC<ItemContentTVProps> = React.memo(
 
     const handleSubtitleChange = useCallback(
       (row: TrackMenuRow) => {
-        setSelectedOptions((prev) =>
-          prev
-            ? {
-                ...prev,
-                subtitleIndex: row.index,
-                subtitlePath:
-                  row.kind === "sidecar" ? row.localPath : undefined,
-              }
-            : undefined,
+        setSelectedOptions(
+          (prev) =>
+            prev &&
+            pickSubtitle(
+              prev,
+              row.index,
+              row.kind === "sidecar" ? row.localPath : undefined,
+            ),
         );
         rememberSeriesTrackFromRow({
           item: itemWithSources ?? item,
@@ -465,24 +467,13 @@ export const ItemContentTV: React.FC<ItemContentTVProps> = React.memo(
 
     const handleMediaSourceChange = useCallback(
       (mediaSource: MediaSourceInfo) => {
-        const defaultAudio = mediaSource.MediaStreams?.find(
-          (s) => s.Type === "Audio" && s.IsDefault,
-        );
-        const defaultSubtitle = mediaSource.MediaStreams?.find(
-          (s) => s.Type === "Subtitle" && s.IsDefault,
-        );
-        setSelectedOptions((prev) =>
-          prev
-            ? {
-                ...prev,
-                mediaSource,
-                audioIndex: defaultAudio?.Index ?? prev.audioIndex,
-                subtitleIndex: defaultSubtitle?.Index ?? -1,
-              }
-            : undefined,
+        const source = itemWithSources ?? item;
+        if (!source) return;
+        setSelectedOptions(
+          (prev) => prev && selectVersion(prev, source, mediaSource, settings),
         );
       },
-      [],
+      [item, itemWithSources, settings],
     );
 
     const handleQualityChange = useCallback((bitrate: Bitrate) => {

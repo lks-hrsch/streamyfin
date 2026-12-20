@@ -9,6 +9,7 @@ import { useOfflineMode } from "@/providers/OfflineModeProvider";
 import type { Settings } from "@/utils/atoms/settings";
 import { recordedTracks } from "@/utils/downloads/recordedTracks";
 import { getDefaultPlaySettings } from "@/utils/jellyfin/getDefaultPlaySettings";
+import type { TrackPicks } from "@/utils/jellyfin/tracksOnVersion";
 import { SUBTITLES_OFF } from "@/utils/subtitles/subtitleIndex";
 
 /**
@@ -42,6 +43,11 @@ export type SelectedOptions = {
   subtitleIndex: number;
   /** The file of a subtitle saved on this device, when one is picked. */
   subtitlePath?: string;
+  /**
+   * The tracks the user picked on the page, for a version switch. They live
+   * here so they go when the page's defaults replace the selection.
+   */
+  picks?: TrackPicks;
 };
 
 /**

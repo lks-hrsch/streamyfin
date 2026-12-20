@@ -4,7 +4,7 @@ import type {
   MediaSourceInfo,
   MediaStream,
 } from "@jellyfin/sdk/lib/generated-client";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   ActivityIndicator,
@@ -19,6 +19,11 @@ import {
 import type { ThemeColors } from "@/hooks/useImageColorsReturn";
 import { useSettings } from "@/utils/atoms/settings";
 import { withAlpha } from "@/utils/color";
+import {
+  pickAudio,
+  pickSubtitle,
+  selectVersion,
+} from "@/utils/jellyfin/tracksOnVersion";
 import { rememberSeriesTrackFromRow } from "@/utils/seriesTrackMemory";
 import { SUBTITLES_OFF } from "@/utils/subtitles/subtitleIndex";
 import { buildAudioMenu, buildSubtitleMenu } from "@/utils/subtitles/trackMenu";
@@ -58,18 +63,6 @@ export const MediaSourceButton: React.FC<Props> = ({
     primary: "#7c3aed",
     text: "#000000",
   };
-
-  useEffect(() => {
-    const firstMediaSource = item?.MediaSources?.[0];
-    if (!firstMediaSource) return;
-    setSelectedOptions((prev) => {
-      if (!prev) return prev;
-      return {
-        ...prev,
-        mediaSource: firstMediaSource,
-      };
-    });
-  }, [item, setSelectedOptions]);
 
   const getMediaSourceDisplayName = useCallback((source: MediaSourceInfo) => {
     const videoStream = source.MediaStreams?.find((x) => x.Type === "Video");
@@ -134,7 +127,7 @@ export const MediaSourceButton: React.FC<Props> = ({
           selected: source.Id === selectedOptions.mediaSource?.Id,
           onPress: () =>
             setSelectedOptions(
-              (prev) => prev && { ...prev, mediaSource: source },
+              (prev) => prev && selectVersion(prev, item, source, settings),
             ),
         })),
       });
@@ -152,9 +145,7 @@ export const MediaSourceButton: React.FC<Props> = ({
           value: row.index,
           selected: row.selected,
           onPress: () => {
-            setSelectedOptions(
-              (prev) => prev && { ...prev, audioIndex: row.index },
-            );
+            setSelectedOptions((prev) => prev && pickAudio(prev, row.index));
             rememberSeriesTrackFromRow({
               item,
               kind: "audio",
@@ -173,9 +164,7 @@ export const MediaSourceButton: React.FC<Props> = ({
         value: row.index,
         selected: row.selected,
         onPress: () => {
-          setSelectedOptions(
-            (prev) => prev && { ...prev, subtitleIndex: row.index },
-          );
+          setSelectedOptions((prev) => prev && pickSubtitle(prev, row.index));
           rememberSeriesTrackFromRow({
             item,
             kind: "subtitle",
