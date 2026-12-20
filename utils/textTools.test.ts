@@ -51,7 +51,42 @@ describe("htmlToText", () => {
   });
 
   test("leaves what it cannot decode", () => {
-    const text = "Tom & Jerry &foo; &#x110000; &#99999999999999999999;";
+    const text =
+      "Tom & Jerry &foo; &bacute; &constructor; &#x110000; &#99999999999999999999;";
     expect(htmlToText(text)).toBe(text);
+  });
+
+  test("starts a new line at an opening block tag", () => {
+    expect(htmlToText("<p>First<p>Second")).toBe("First\n\nSecond");
+    expect(htmlToText("Intro<p>Body</p>")).toBe("Intro\n\nBody");
+    expect(htmlToText("a<div>b<h2>c<ul><li>d<li>e")).toBe("a\nb\nc\nd\ne");
+  });
+
+  test("drops the source whitespace around a break", () => {
+    expect(htmlToText("Born in Beirut.<br>\r\nRaised in Toronto.")).toBe(
+      "Born in Beirut.\nRaised in Toronto.",
+    );
+    expect(htmlToText("<p>One</p> <p>Two</p>")).toBe("One\n\nTwo");
+    expect(htmlToText("<ul>\n  <li>One</li>\n  <li>Two</li>\n</ul>")).toBe(
+      "One\nTwo",
+    );
+    expect(htmlToText("a <br>\r\n <br/>\r\n b")).toBe("a\n\nb");
+  });
+
+  test("keeps the lines typed around inline tags", () => {
+    expect(htmlToText("Line one.\nLine <b>two</b>.")).toBe(
+      "Line one.\nLine two.",
+    );
+  });
+
+  test("decodes the punctuation and accents of a biography", () => {
+    expect(
+      htmlToText("&mdash;&ndash;&hellip;&lsquo;&rsquo;&ldquo;&rdquo;"),
+    ).toBe("\u2014\u2013\u2026\u2018\u2019\u201c\u201d");
+    expect(
+      htmlToText(
+        "Ren&eacute;e Pen&eacute;lope &Uuml; &ntilde; &ccedil; &agrave; &ocirc; &Aring;",
+      ),
+    ).toBe("Renée Penélope Ü ñ ç à ô Å");
   });
 });
