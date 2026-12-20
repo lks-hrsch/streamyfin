@@ -59,6 +59,39 @@ describe("personFacts", () => {
     });
   });
 
+  // Some metadata providers store HTML in a person's overview
+  // (streamyfin/streamyfin#1306).
+  test("shows Jellyfin's HTML biography as plain text", () => {
+    const facts = personFacts(
+      {
+        Overview:
+          '<p><b>Keanu</b> is an <a href="https://example.com">actor</a> &amp; musician.</p><p>Born in Beirut.<br />Raised in Toronto.</p>',
+      },
+      undefined,
+    );
+    expect(facts.biography).toBe(
+      "Keanu is an actor & musician.\n\nBorn in Beirut.\nRaised in Toronto.",
+    );
+  });
+
+  test("falls back to Seerr for a biography that is only markup", () => {
+    for (const Overview of ["<p></p>", "<p>&nbsp;</p><br>", "<!-- none -->"]) {
+      const facts = personFacts(
+        { Overview },
+        seerrPerson({ biography: "From TMDB." }),
+      );
+      expect(facts.biography).toBe("From TMDB.");
+    }
+  });
+
+  // TMDB's biographies are plain text, so nothing in them is taken for markup.
+  test("leaves Seerr's biography as it is", () => {
+    const biography = "Signs as <k> &amp; co.";
+    expect(personFacts(undefined, seerrPerson({ biography })).biography).toBe(
+      biography,
+    );
+  });
+
   test("has nothing without either", () => {
     expect(personFacts(undefined, undefined)).toEqual({
       knownFor: undefined,
