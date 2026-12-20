@@ -82,7 +82,8 @@ export const selectVersion = (
   version: MediaSourceInfo,
   settings: Settings | null,
 ): SelectedOptions => {
-  if (version.Id === options.mediaSource?.Id) return options;
+  // By object, not by Id: a refetched version can hold new tracks.
+  if (version === options.mediaSource) return options;
   return {
     ...options,
     mediaSource: version,

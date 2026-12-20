@@ -209,6 +209,35 @@ describe("ItemContentTV switching the version", () => {
     });
   });
 
+  // A subtitle downloaded to the server refetches the item, and the new file
+  // can move the version's other tracks to new indexes.
+  test("takes the refetched tracks when the same version is chosen again", async () => {
+    const view = await renderPage();
+    await chooseVersion(DIRECTORS_CUT);
+
+    const refetched: MediaSourceInfo = {
+      ...DIRECTORS_CUT,
+      DefaultAudioStreamIndex: 3,
+      DefaultSubtitleStreamIndex: 4,
+      MediaStreams: [
+        { Type: "Subtitle", Index: 0, Language: "fre", IsExternal: true },
+        ...DIRECTORS_CUT.MediaStreams!.map((stream) => ({
+          ...stream,
+          Index: stream.Index! + 1,
+        })),
+      ],
+    };
+    const item = { ...MOVIE, MediaSources: [THEATRICAL, refetched] };
+    await view.rerender(<ItemContentTV item={item} itemWithSources={item} />);
+    await chooseVersion(refetched);
+
+    expect(await played()).toEqual({
+      version: "movie-1-cut",
+      audio: 3,
+      subtitle: 5,
+    });
+  });
+
   test("forgets the picks of the item before", async () => {
     const view = await renderPage();
     await chooseAudio(2);
