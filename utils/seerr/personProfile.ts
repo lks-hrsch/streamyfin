@@ -1,5 +1,6 @@
 import type { BaseItemDto } from "@jellyfin/sdk/lib/generated-client/models";
 import type { TFunction } from "i18next";
+import { htmlToText } from "@/utils/textTools";
 import { tmdbIdOf } from "./jellyfinBridge";
 import {
   type CombinedCredit,
@@ -37,7 +38,9 @@ export const personFacts = (
   birthPlace:
     person?.ProductionLocations?.[0] || seerr?.placeOfBirth || undefined,
   died: day(person?.EndDate) ?? day(seerr?.deathday),
-  biography: person?.Overview?.trim() || seerr?.biography?.trim() || undefined,
+  // Some metadata providers store HTML in Jellyfin; TMDB's is plain text.
+  biography:
+    htmlToText(person?.Overview ?? "") || seerr?.biography?.trim() || undefined,
 });
 
 /** Whole years from one day to another, both "YYYY-MM-DD". */
